@@ -1,10 +1,10 @@
+// Roster as of December 24, 2026. Distinctive surnames stand alone; common ones need the full name.
 export const DEFAULT_KEYWORDS = [
   "pacers",
   "pacer",
   "haliburton",
   "hali",
   "tyrese",
-  "myles turner",
   "siakam",
   "carlisle",
   "fieldhouse",
@@ -15,19 +15,20 @@ export const DEFAULT_KEYWORDS = [
   "toppin",
   "zubac",
   "furphy",
+  "oubre",
+  "slawson",
   "yes cers",
   "yes 'cers",
   "yes'cers",
   "yescers",
   "ben sheppard",
-  "ethan thompson",
+  "blake wesley",
+  "braden smith",
   "jarace walker",
   "jay huff",
-  "kam jones",
-  "micah potter",
+  "kobe brown",
+  "larry nance",
   "quenton jackson",
-  "taelon peter",
-  "tony bradley",
 ];
 
 export const DEFAULT_BLOCKED_HANDLES = [

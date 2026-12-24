@@ -25,13 +25,13 @@ test("matches spoilers", () => {
     "the Pacers' night",
     "Haliburton\u2019s shot",
     "https://x.com/pacers-beat-knicks",
-    "Myles\n  Turner",
+    "Braden\n  Smith",
     "H\u00e1libürton",
     "Ｐａｃｅｒｓ",
     "#PacersWin",
     "#GoPacers",
     "@ipacers",
-    "#MylesTurner",
+    "#BradenSmith",
     "#go_pacers",
     "YES CERS",
     "yescers!",
@@ -64,7 +64,7 @@ test("parseList", () => {
 
 test("defaults", () => {
   assert.ok(!DEFAULT_KEYWORDS.includes("turner"));
-  assert.ok(DEFAULT_KEYWORDS.includes("myles turner"));
+  assert.ok(DEFAULT_KEYWORDS.includes("braden smith"));
   assert.equal(DEFAULT_BLOCKED_HANDLES.length, 3);
 });
 
@@ -165,4 +165,13 @@ test("a reply under a spoiler root is a spoiler", () => {
     reply: { parent: { record: { text: "112-109" } }, root: { record: { text: "Pacers game thread" } } },
   };
   assert.equal(shield.isFeedItemSpoiler(item), true);
+});
+
+test("every player on the current roster is caught", () => {
+  [
+    "Tyrese Haliburton", "Andrew Nembhard", "Braden Smith", "Quenton Jackson", "T.J. McConnell",
+    "Ben Sheppard", "Johnny Furphy", "Pascal Siakam", "Kelly Oubre Jr.", "Aaron Nesmith",
+    "Larry Nance Jr.", "Obi Toppin", "Jalen Slawson", "Kobe Brown", "Jay Huff", "Ivica Zubac",
+    "Jarace Walker", "Blake Wesley",
+  ].forEach((name) => assert.equal(match(`${name} with the dunk`), true, name));
 });
