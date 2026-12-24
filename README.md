@@ -1,31 +1,30 @@
 # BoomSky
 
-BoomSky is a clean, single-page web app that reads your Bluesky timeline and hides
-Indiana Pacers spoilers unless you confirm you're caught up.
+A Bluesky timeline that hides Indiana Pacers spoilers until you're caught up. It is a
+static site with no server, no build step and no running costs.
 
-## Quick start
+Live at <https://seanbartz.github.io/BoomSky/>.
 
-1. Run a local static server from the repo root:
+## Using it
 
-   ```bash
-   python3 -m http.server 5173
-   ```
+- Sign in with a Bluesky [app password](https://bsky.app/settings/app-passwords). The
+  password is never saved. Tick "Keep me signed in" only on a device you trust.
+- **Pacers Shield** replaces possible spoilers with a card you can tap to reveal.
+- **I'm caught up** shows everything posted up to now and keeps hiding newer spoilers.
+  To pick an earlier time, use "Caught up through" in Settings.
+- Edit the hidden words and accounts in Settings. Lists are saved per browser.
+- On a phone, use "Add to Home Screen" to install it.
 
-2. Open the app at <http://localhost:5173>.
-3. Enter your Bluesky handle + app password and load the timeline.
-4. Toggle the Pacers Shield in the header to hide/show spoilers anytime.
+The shield reads text: posts, replies, quotes, link previews, image descriptions, names and
+notifications. It can't see a score inside a photo or video that has no description, or one
+posted without any of your hidden words.
 
-## GitHub Pages
+## Development
 
-You can host this as a static site via GitHub Pages:
+```bash
+python3 -m http.server 5173   # then open http://localhost:5173
+npm test                      # unit tests, Node 22+, nothing to install
+```
 
-1. Go to the repo Settings → Pages.
-2. Source: "Deploy from a branch" → Branch: `main` → Folder: `/ (root)`.
-3. Visit `https://seanbartz.github.io/BoomSky/`.
-
-## Notes
-
-- Use a Bluesky app password from your account settings.
-- If the Bluesky API blocks browser requests in your environment, try another browser or
-  run the app from a trusted local domain.
-- Pacers-related posts are filtered using common keywords (team name and key players).
+Default hidden words and accounts are at the top of `js/shield.js`. GitHub Pages serves the
+`main` branch from the repo root, so pushing to `main` publishes the site.

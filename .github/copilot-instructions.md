@@ -14,7 +14,14 @@ BoomSky is a clean, single-page web application that reads your Bluesky timeline
 ## Project Structure
 
 - `index.html` - Main HTML structure
-- `app.js` - Application logic and Bluesky API integration
+- `js/app.js` - App state, timeline, notifications, threads, navigation, settings
+- `js/shield.js` - Spoiler matching (pure, no DOM)
+- `js/api.js` - Bluesky API client and session refresh (no DOM)
+- `js/richtext.js` - Links, mentions, character counts, relative times (no DOM)
+- `js/posts.js`, `js/composer.js`, `js/media.js`, `js/dom.js`, `js/storage.js` - UI building blocks
+- `sw.js`, `manifest.webmanifest`, `icons/` - Installable app and offline shell
+- `vendor/` - hls.js, loaded only when a browser needs it to play video
+- `tests/` - Unit tests for the no-DOM modules
 - `styles.css` - All styling
 - `favicon-orange.svg` / `favicon-navy.svg` - Favicon variants
 - `AGENTS.md` - Agent preferences
@@ -46,14 +53,15 @@ Then visit http://localhost:5173
 - All Bluesky API calls go through `https://bsky.social/xrpc`
 - Use async/await for API calls
 - Handle errors gracefully with user-friendly messages
-- Store minimal data in localStorage (only user preferences)
+- Store only preferences and the session tokens; never the app password
 
 ### Filtering Logic
 
-- Pacers-related keywords are defined in `PACERS_KEYWORDS` array
-- Blocked handles are defined in `PACERS_BLOCKED_HANDLES` Set
+- Pacers-related keywords are defined in `DEFAULT_KEYWORDS` in `js/shield.js`
+- Blocked handles are defined in `DEFAULT_BLOCKED_HANDLES` in `js/shield.js`
 - Filtering should be case-insensitive
-- Filter by post text content and author handle
+- Check every text the UI shows: post, reply context, quotes, link cards, alt text, names, notifications
+- Hidden posts become tap-to-reveal cards (`createSlot` in `js/app.js`); their content must not be in the page
 
 ### UI/UX Principles
 
@@ -65,7 +73,8 @@ Then visit http://localhost:5173
 
 ### Testing
 
-- Manual testing is the primary method
+- Run `npm test` (Node 22, nothing to install)
+- Test the interface manually
 - Test all user flows: login, timeline loading, filtering, refresh
 - Test with and without Pacers Shield enabled
 - Verify responsive design on different screen sizes
@@ -75,11 +84,11 @@ Then visit http://localhost:5173
 
 ### Adding New Keywords
 
-Update the `PACERS_KEYWORDS` array in `app.js` with new keywords (lowercase).
+Update `DEFAULT_KEYWORDS` in `js/shield.js` (lowercase). Users can also edit their own list in Settings.
 
 ### Modifying the Filtering Logic
 
-The filtering happens in the post rendering logic. Look for functions that check for Pacers-related content.
+See `createShield` in `js/shield.js`, and update `tests/shield.test.js`.
 
 ### Styling Changes
 
@@ -95,7 +104,8 @@ The app is deployed as a static site via GitHub Pages:
 ## Security Considerations
 
 - Never commit API credentials or app passwords
-- User credentials are stored only in memory during the session
+- The app password is never stored. Session tokens live in sessionStorage, or localStorage if the user chooses to stay signed in
+- `index.html` sets a Content Security Policy; new outside hosts must be added there
 - Use Bluesky app passwords, not main account passwords
 - All API calls use HTTPS
 
@@ -109,7 +119,8 @@ The app is deployed as a static site via GitHub Pages:
 ## Important Notes
 
 - This is a static web app with no build step
-- No package manager or dependencies to install
+- No dependencies to install (`package.json` only defines the test command)
+- When adding a file the app needs offline, add it to the list in `sw.js`
 - No transpilation or bundling required
 - Test locally before pushing changes
 - Ensure changes don't break the Bluesky API integration
