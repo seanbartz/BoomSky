@@ -760,12 +760,18 @@ $("load-more").addEventListener("click", () => {
 /* Shield controls and settings */
 
 $("shield-toggle").addEventListener("click", () => {
+  if (prefs.on && !window.confirm("Turn off the shield? Spoilers will show right away.")) {
+    return;
+  }
   prefs.on = !prefs.on;
   writePref("boomsky-hide-pacers", prefs.on);
   applyShield();
 });
 
 $("caught-up").addEventListener("click", () => {
+  if (!window.confirm("Are you caught up? Spoilers posted up to now will show right away.")) {
+    return;
+  }
   setCaughtUp(Date.now());
   toast("Caught up. New spoilers will still be hidden.");
 });
