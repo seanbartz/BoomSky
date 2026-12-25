@@ -86,6 +86,13 @@
           <div class="more"><button id="more-notifications" type="button" hidden>Load more</button></div>
         </section>
 
+        <section id="view-profile" aria-label="Profile" hidden>
+          <div class="section-head"><button id="profile-back" class="small" type="button">← Back</button></div>
+          <div id="profile-head"></div>
+          <div id="profile-feed" class="list"></div>
+          <div class="more"><button id="more-profile" type="button" hidden>Load more</button></div>
+        </section>
+
         <section id="view-thread" aria-label="Thread" hidden>
           <div class="section-head"><button id="thread-back" class="small" type="button">← Back</button><h1>Thread</h1></div>
           <div id="thread" class="list"></div>
@@ -107,6 +114,10 @@
           <textarea name="blocked" rows="4" spellcheck="false" autocapitalize="none"></textarea>
         </label>
         <button id="reset-lists" class="small" type="button">Restore default lists</button>
+        <label class="check">
+          <input type="checkbox" name="gameNights" />
+          <span>Hide more on game nights<br /><small>From tip-off until you're caught up, also hide scores, NBA talk, and photos or videos with no description.</small></span>
+        </label>
         <label class="field">
           <span>Caught up through</span>
           <small>Posts up to this time aren't shielded. Leave blank to shield everything.</small>

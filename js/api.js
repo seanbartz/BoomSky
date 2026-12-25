@@ -239,6 +239,12 @@ export const createClient = ({
       });
     },
 
+    getAuthorFeed(actor, { limit = 30, cursor } = {}) {
+      return request("app.bsky.feed.getAuthorFeed", "Unable to load this person's posts. Please try again.", {
+        query: { actor, limit, cursor, filter: "posts_and_author_threads" },
+      });
+    },
+
     listNotifications({ cursor } = {}) {
       return request("app.bsky.notification.listNotifications", "Unable to load notifications. Please try again.", {
         query: { cursor },

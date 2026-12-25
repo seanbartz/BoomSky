@@ -175,3 +175,72 @@ test("every player on the current roster is caught", () => {
     "Jarace Walker", "Blake Wesley",
   ].forEach((name) => assert.equal(match(`${name} with the dunk`), true, name));
 });
+
+const TIP = Date.parse("2026-12-26T22:00:00Z");
+const HOUR = 3600_000;
+const gameNight = (options = {}) => createShield({ on: true, gameNights: true, games: [TIP], ...options });
+const at = (hours, text, extra = {}) => ({
+  author,
+  indexedAt: new Date(TIP + hours * HOUR).toISOString(),
+  record: { text },
+  ...extra,
+});
+
+test("game nights hide scores and NBA talk only after tip-off", () => {
+  const strict = gameNight();
+  [
+    "112-109, wow!", "112 – 109", "112 to 109", "55-48 at half", "Knicks 109, Us 112", "NYK 109 IND 112",
+    "what a finish", "The Knicks are done", "NBA scores", "LET\u2019S GO",
+  ].forEach((text) => assert.equal(strict.isPostSpoiler(at(1, text)), true, text));
+  ["nice walk", "call 555-1234", "2026-27 budget", "10-12 people", "12-25-2026", "open 9-5", "Room 101"].forEach(
+    (text) => assert.equal(strict.isPostSpoiler(at(1, text)), false, text),
+  );
+  assert.equal(strict.isPostSpoiler(at(-1, "112-109")), false);
+  assert.equal(strict.isPostSpoiler(at(25, "112-109")), false);
+  assert.equal(strict.isPostSpoiler(at(-1, "Pacers")), true);
+});
+
+test("game nights hide media without a description", () => {
+  const strict = gameNight();
+  const images = (alt) => ({ embed: { $type: "app.bsky.embed.images#view", images: [{ thumb: "x", alt }] } });
+  const video = (alt) => ({ embed: { $type: "app.bsky.embed.video#view", playlist: "x", alt } });
+  assert.equal(strict.isPostSpoiler(at(1, "", images(""))), true);
+  assert.equal(strict.isPostSpoiler(at(1, "", images("A cat"))), false);
+  assert.equal(strict.isPostSpoiler(at(1, "", video())), true);
+  assert.equal(strict.isPostSpoiler(at(1, "", video("A cat"))), false);
+  assert.equal(strict.isPostSpoiler(at(-1, "", images(""))), false);
+});
+
+test("catching up ends a game night only once the game could be over", () => {
+  assert.equal(gameNight({ caughtUpAt: TIP + HOUR }).isPostSpoiler(at(1.5, "112-109")), true);
+  assert.equal(gameNight({ caughtUpAt: TIP + 3 * HOUR }).isPostSpoiler(at(4, "112-109")), false);
+  assert.equal(gameNight({ caughtUpAt: TIP + 3 * HOUR }).isPostSpoiler(at(4, "Pacers trade")), true);
+});
+
+test("an unknown schedule stays strict, and the setting turns it off", () => {
+  assert.equal(gameNight({ games: null }).isPostSpoiler(at(-100, "112-109")), true);
+  assert.equal(gameNight({ gameNights: false, games: null }).isPostSpoiler(at(1, "112-109")), false);
+});
+
+test("game nights catch the usual ways of giving a result away", () => {
+  const strict = gameNight();
+  [
+    "Indiana wins!", "INDIANA!!!!", "We win!", "Jarace with the dunk", "Huff with the block", "#INDvsNYK",
+    "#NYKatIND", "Up 20 at the half", "112/109", "112:109", "112-109/OT", "112-109F", "Final:112-109",
+    "NYK 109 @ IND 112", "NYK 109 \u{1F19A} BOS 112", "NYK 112 (F) BOS 109", "Us 112\nNew York 109",
+    "1st 28, us 112 them 109",
+  ].forEach((text) => assert.equal(strict.isPostSpoiler(at(1, text)), true, text));
+  ["meet at 10:30", "12/30/2026", "$100 or $120", "16:9 screen", "page 12 of 80", "50% to 60%"].forEach((text) =>
+    assert.equal(strict.isPostSpoiler(at(1, text)), false, text),
+  );
+});
+
+test("a later reply or quote can't expose a game-night post", () => {
+  const strict = gameNight();
+  const during = at(3, "112-109 wow");
+  const later = at(30, "ha");
+  assert.equal(strict.isFeedItemSpoiler({ post: later, reply: { parent: during } }), true);
+  const quote = { embed: { record: { author, indexedAt: during.indexedAt, value: { text: "112-109" } } } };
+  assert.equal(strict.isPostSpoiler(at(30, "ha", quote)), true);
+  assert.equal(strict.isFeedItemSpoiler({ post: later, reply: { parent: at(29, "112-109") } }), false);
+});

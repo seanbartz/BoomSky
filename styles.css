@@ -287,7 +287,12 @@ textarea {
   min-height: 44px;
 }
 
+#settings .check {
+  margin-bottom: 16px;
+}
+
 .check input {
+  flex: none;
   width: 20px;
   height: 20px;
   accent-color: var(--accent);
@@ -704,6 +709,14 @@ video {
 
 .menu-panel > a {
   color: var(--ink);
+}
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
 }
 
 .notification {

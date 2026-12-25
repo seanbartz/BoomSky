@@ -1,7 +1,7 @@
-import { el, external, safeUrl, toast } from "./dom.js";
+import { el, external, linkProps, safeUrl, toast } from "./dom.js";
 import { createComposer } from "./composer.js";
 import { openLightbox, videoPlayer } from "./media.js";
-import { segmentText, timeAgo } from "./richtext.js";
+import { profileHref, segmentText, threadHref, timeAgo } from "./richtext.js";
 
 const DEFAULT_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#dbe2f8"/><path d="M40 42c8.8 0 16-7.2 16-16S48.8 10 40 10s-16 7.2-16 16 7.2 16 16 16zm0 8c-13.3 0-24 10.7-24 24h48c0-13.3-10.7-24-24-24z" fill="#8aa0d6"/></svg>',
@@ -12,7 +12,7 @@ const isType = (view, name) => Boolean(view?.$type?.includes(name));
 export const nameOf = (author) => author?.displayName || author?.handle || "Unknown";
 export const profileUrl = (author) =>
   `https://bsky.app/profile/${encodeURIComponent(author?.did || author?.handle || "")}`;
-export const threadHref = (uri) => `#/thread/${encodeURIComponent(uri)}`;
+export const profileLink = (author) => profileHref(author?.did || author?.handle || "");
 const postUrl = (post) => `${profileUrl(post.author)}/post/${post.uri.split("/").pop()}`;
 
 export const avatar = (author, size = "") =>
@@ -39,7 +39,7 @@ export const richText = (text, facets) =>
     "div",
     { class: "post-text" },
     segmentText(text || "", facets || []).map((segment) =>
-      segment.href ? el("a", { href: segment.href, ...external }, segment.text) : segment.text,
+      segment.href ? el("a", linkProps(segment.href), segment.text) : segment.text,
     ),
   );
 
@@ -76,7 +76,7 @@ const linkCard = (link) => {
   const thumb = safeUrl(link.thumb);
   return el(
     "a",
-    { class: "link-card", href, ...external },
+    { class: "link-card", ...linkProps(href) },
     thumb ? el("img", { src: thumb, alt: "", loading: "lazy" }) : null,
     el(
       "div",
@@ -249,7 +249,7 @@ export const createPostRenderer = (actions) => {
       el(
         "div",
         { class: "post-head" },
-        el("a", { href: profileUrl(post.author), ...external, "aria-label": `${nameOf(post.author)}'s profile` }, avatar(post.author)),
+        el("a", { href: profileLink(post.author), "aria-label": `${nameOf(post.author)}'s profile` }, avatar(post.author)),
         el(
           "div",
           { class: "post-who" },

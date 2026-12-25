@@ -20,6 +20,7 @@ BoomSky is a clean, single-page web application that reads your Bluesky timeline
 - `js/richtext.js` - Links, mentions, character counts, relative times (no DOM)
 - `js/posts.js`, `js/composer.js`, `js/media.js`, `js/dom.js`, `js/storage.js` - UI building blocks
 - `sw.js`, `manifest.webmanifest`, `icons/` - Installable app and offline shell
+- `schedule.json`, `scripts/update-schedule.mjs`, `.github/workflows/schedule.yml` - Tip-off times, refreshed daily (never scores or opponents)
 - `vendor/` - hls.js, loaded only when a browser needs it to play video
 - `tests/` - Unit tests for the no-DOM modules
 - `styles.css` - All styling

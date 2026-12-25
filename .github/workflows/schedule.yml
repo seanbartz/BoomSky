@@ -11,6 +11,7 @@ on:
 permissions:
   contents: write
   pages: write
+  actions: write
 
 concurrency: schedule
 
@@ -19,6 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # GitHub stops scheduled jobs after 60 quiet days; re-enabling resets that clock.
+      - name: Keep the daily schedule alive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/schedule.yml/enable"
       - uses: actions/checkout@v4
         with:
           ref: main

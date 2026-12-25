@@ -1,21 +1,35 @@
 import { createClient } from "./api.js";
 import { createComposer } from "./composer.js";
-import { $, el, toast } from "./dom.js";
-import { avatar, createPostRenderer, nameOf, profileUrl, threadHref, timestamp } from "./posts.js";
-import { detectFacets } from "./richtext.js";
-import { DEFAULT_BLOCKED_HANDLES, DEFAULT_KEYWORDS, createShield, parseList } from "./shield.js";
+import { $, el, external, safeUrl, toast } from "./dom.js";
+import { avatar, createPostRenderer, nameOf, profileLink, profileUrl, richText, timestamp } from "./posts.js";
+import { detectFacets, isBlueskyUrl, profileHref, threadHref } from "./richtext.js";
+import {
+  DEFAULT_BLOCKED_HANDLES,
+  DEFAULT_KEYWORDS,
+  createShield,
+  gameNightAt,
+  parseList,
+} from "./shield.js";
 import { readPref, safeStorage, writePref } from "./storage.js";
 
 const PAGE_SIZE = 50;
 const MAX_EMPTY_PAGES = 5;
 const REACTION_GRACE_MS = 60_000; // Bluesky can take a moment to report a new like back
+const SHIELD_OFF_LIMIT_MS = 3 * 60 * 60 * 1000;
 const DEFAULT_HANDLE = "excitedstate.bsky.social";
 
+const readGames = (games) => {
+  const starts = Array.isArray(games) ? games.map((start) => Date.parse(start)).filter(Number.isFinite) : [];
+  return starts.length ? starts.sort((a, b) => a - b) : null;
+};
+
 const prefs = {
-  on: readPref("boomsky-hide-pacers", true) !== false,
+  on: true, // always on when the app opens, however it was left
   keywords: readPref("boomsky-keywords", null) ?? DEFAULT_KEYWORDS,
   blockedHandles: readPref("boomsky-blocked", null) ?? DEFAULT_BLOCKED_HANDLES,
   caughtUpAt: readPref("boomsky-caught-up", null),
+  gameNights: readPref("boomsky-game-nights", true) !== false,
+  games: null, // tip-off times; strict until this visit's schedule check finishes
 };
 
 const freshState = () => ({
@@ -30,11 +44,16 @@ const freshState = () => ({
   notifications: [],
   notificationsCursor: null,
   threadUri: null,
+  profileActor: null,
+  profileCursor: null,
 });
 
 let state = freshState();
 let generation = 0; // bumped on refresh and sign-out so late responses are ignored
 let threadRequest = 0;
+let profileRequest = 0;
+let shieldOffAt = null;
+let scheduleChecked = false;
 let shield = createShield(prefs);
 let currentRoute = "#/";
 const scrollPositions = new Map();
@@ -47,6 +66,8 @@ const createSlot = ({ isSpoiler, build }) => {
   const slot = el("div", { class: "slot" });
   let content = null;
   let hidden = null;
+  // Unfinished replies survive in here while the shield hides the post.
+  slot.hiddenContent = () => (hidden ? content : null);
   slot.updateShield = () => {
     const next = isSpoiler();
     if (next === hidden) {
@@ -86,6 +107,7 @@ const EMPTY_NOTES = {
   timeline: "Nothing to show right now.",
   notifications: "Nothing to show right now.",
   thread: "This thread is hidden while the shield is on.",
+  "profile-feed": "Nothing to show right now.",
 };
 
 const updateNotes = () =>
@@ -107,17 +129,32 @@ const formatTime = (ms) => {
   });
 };
 
+const shieldText = () => {
+  const { on, caughtUpAt, gameNights, games } = prefs;
+  if (!on) {
+    return "Shield off. It turns back on in 3 hours, or when you reopen BoomSky.";
+  }
+  if (gameNights && games === null) {
+    return scheduleChecked
+      ? "Couldn't check the game schedule, so scores and NBA talk are hidden too."
+      : "Checking the game schedule…";
+  }
+  const tipOff = gameNights ? gameNightAt(games, Date.now(), caughtUpAt) : null;
+  if (tipOff !== null) {
+    return `Game night since ${formatTime(tipOff)}. Scores and NBA talk are hidden too.`;
+  }
+  return caughtUpAt
+    ? `Caught up to ${formatTime(caughtUpAt)}. Newer spoilers are hidden.`
+    : "Hiding possible Pacers spoilers.";
+};
+
 const applyShield = () => {
   shield = createShield(prefs);
   const { on, caughtUpAt } = prefs;
   $("shield-toggle").setAttribute("aria-checked", String(on));
   document.body.classList.toggle("theme-navy", !on);
   $("favicon").href = on ? "favicon-orange.svg" : "favicon-navy.svg";
-  $("shield-text").textContent = !on
-    ? "Shield off. Everything is showing."
-    : caughtUpAt
-      ? `Caught up to ${formatTime(caughtUpAt)}. Newer spoilers are hidden.`
-      : "Hiding possible Pacers spoilers.";
+  $("shield-text").textContent = shieldText();
   $("caught-up").hidden = !on;
   $("undo-caught-up")?.remove();
   if (on && caughtUpAt) {
@@ -131,6 +168,43 @@ const applyShield = () => {
   if (client.session && !state.loading) {
     watchForMore();
   }
+};
+
+const setShield = (on) => {
+  prefs.on = on;
+  shieldOffAt = on ? null : Date.now();
+  if (on) {
+    $("lightbox").close();
+  }
+  applyShield();
+};
+
+const checkClock = () => {
+  if (!prefs.on && Date.now() - shieldOffAt >= SHIELD_OFF_LIMIT_MS) {
+    setShield(true);
+    toast("The shield is back on.");
+  }
+  $("shield-text").textContent = shieldText();
+};
+
+const loadSchedule = async () => {
+  try {
+    const response = await fetch("schedule.json", {
+      cache: "no-cache",
+      signal: AbortSignal.timeout(10_000),
+    });
+    const { games } = response.ok ? await response.json() : {};
+    const starts = readGames(games);
+    if (starts) {
+      prefs.games = starts;
+      writePref("boomsky-games", games);
+    }
+  } catch {
+    // Fall back to the last known schedule below, or stay strict without one.
+  }
+  prefs.games ??= readGames(readPref("boomsky-games", null));
+  scheduleChecked = true;
+  applyShield();
 };
 
 const setCaughtUp = (value) => {
@@ -150,7 +224,7 @@ const client = createClient({
 const showSignIn = (message = "") => {
   generation += 1;
   state = freshState();
-  ["timeline", "notifications", "thread", "main-composer"].forEach((id) => $(id).replaceChildren());
+  ["timeline", "notifications", "thread", "profile-head", "profile-feed", "main-composer"].forEach((id) => $(id).replaceChildren());
   scrollPositions.clear();
   $("app").hidden = true;
   $("signin").hidden = false;
@@ -236,7 +310,14 @@ const writePost = async ({ text, image }, extra = {}) => {
   return client.createRecord("app.bsky.feed.post", record);
 };
 
-const hasDraft = (id) => Boolean($(id).querySelector(".composer[data-dirty=true]"));
+const hasDraftIn = (root) =>
+  Boolean(root.querySelector(".composer[data-dirty=true]")) ||
+  [...root.querySelectorAll(".slot")].some((slot) => {
+    const content = slot.hiddenContent();
+    return content !== null && hasDraftIn(content);
+  });
+
+const hasDraft = (id) => hasDraftIn($(id));
 
 const submitPost = async (draft) => {
   await writePost(draft);
@@ -500,7 +581,7 @@ const renderNotification = (notification) => {
   const target = OWN_POST_REASONS.has(reason) ? notification.uri : notification.reasonSubject;
   const link = target?.includes("/app.bsky.feed.post/")
     ? el("a", { href: threadHref(target) }, "View post")
-    : el("a", { href: profileUrl(author), target: "_blank", rel: "noopener noreferrer" }, "View profile");
+    : el("a", { href: profileLink(author) }, "View profile");
   return el(
     "article",
     { class: `card notification ${notification.isRead === false ? "is-unread" : ""}` },
@@ -672,31 +753,145 @@ const loadThread = async (uri, { discard = true } = {}) => {
   }
 };
 
+/* Profile */
+
+const renderProfile = (profile) => {
+  const textSlot = (text, build) =>
+    createSlot({ isSpoiler: () => shield.isProfileTextSpoiler(text), build });
+  $("profile-head").replaceChildren(
+    el(
+      "div",
+      { class: "card profile" },
+      el(
+        "div",
+        { class: "post-head" },
+        avatar(profile),
+        el(
+          "div",
+          { class: "post-who" },
+          profile.displayName
+            ? textSlot(profile.displayName, () => el("h1", {}, profile.displayName))
+            : null,
+          el("span", { class: "muted" }, `@${profile.handle}`),
+        ),
+      ),
+      profile.description
+        ? textSlot(profile.description, () => richText(profile.description))
+        : null,
+      el(
+        "p",
+        { class: "muted" },
+        `${(profile.followersCount || 0).toLocaleString()} followers · ${(profile.followsCount || 0).toLocaleString()} following`,
+      ),
+      el("a", { href: safeUrl(profileUrl(profile)), ...external }, "Open in Bluesky"),
+    ),
+  );
+};
+
+const appendProfileFeed = (feed) => {
+  const items = feed.filter((item) => item.post?.uri && !state.deleted.has(item.post.uri));
+  items.forEach((item) => ingest(item.post));
+  $("profile-feed").append(...items.map(timelineSlot));
+  updateNotes();
+};
+
+const loadProfile = async (actor, { discard = true } = {}) => {
+  profileRequest += 1;
+  const mine = profileRequest;
+  const container = $("profile-feed");
+  const isCurrent = () => mine === profileRequest && state.profileActor === actor;
+  state.profileActor = actor;
+  if (discard) {
+    state.profileCursor = null;
+    $("more-profile").hidden = true;
+    $("profile-head").replaceChildren();
+    showMessage(container, "Loading profile…");
+  }
+  try {
+    const [profile, { feed = [], cursor }] = await Promise.all([
+      client.getProfile(actor),
+      client.getAuthorFeed(actor),
+    ]);
+    if (!isCurrent() || (!discard && hasDraft("profile-feed"))) {
+      return;
+    }
+    renderProfile(profile);
+    container.replaceChildren();
+    state.profileCursor = cursor || null;
+    $("more-profile").hidden = !cursor;
+    if (feed.length) {
+      appendProfileFeed(feed);
+    } else {
+      showMessage(container, "No posts yet.");
+    }
+  } catch (error) {
+    if (!isCurrent()) {
+      return;
+    }
+    if (discard || !container.querySelector(".slot")) {
+      showMessage(container, error.message, () => loadProfile(actor));
+    } else {
+      toast(error.message);
+    }
+  }
+};
+
+$("more-profile").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const mine = profileRequest;
+  const session = state;
+  button.disabled = true;
+  try {
+    const { feed = [], cursor } = await client.getAuthorFeed(state.profileActor, {
+      cursor: state.profileCursor,
+    });
+    if (mine === profileRequest && session === state) {
+      state.profileCursor = cursor || null;
+      button.hidden = !cursor;
+      appendProfileFeed(feed);
+    }
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 /* Navigation */
+
+const routeParam = (hash, prefix) => {
+  if (!hash.startsWith(prefix)) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(hash.slice(prefix.length)) || null;
+  } catch {
+    return null;
+  }
+};
 
 const route = () => {
   if (!client.session) {
     return;
   }
   const hash = window.location.hash || "#/";
+  const threadUri = routeParam(hash, "#/thread/");
+  const profileActor = routeParam(hash, "#/profile/");
   let view = hash === "#/notifications" ? "notifications" : "timeline";
-  let threadUri = null;
-  if (hash.startsWith("#/thread/")) {
-    try {
-      threadUri = decodeURIComponent(hash.slice("#/thread/".length));
-      view = "thread";
-    } catch {
-      threadUri = null;
+  let draftHref = null; // the page whose half-written reply this would replace
+  if (threadUri) {
+    view = "thread";
+    if (state.threadUri && threadUri !== state.threadUri && hasDraft("thread")) {
+      draftHref = threadHref(state.threadUri);
+    }
+  } else if (profileActor) {
+    view = "profile";
+    if (state.profileActor && profileActor !== state.profileActor && hasDraft("profile-feed")) {
+      draftHref = profileHref(state.profileActor);
     }
   }
-  if (
-    threadUri &&
-    state.threadUri &&
-    threadUri !== state.threadUri &&
-    hasDraft("thread") &&
-    !window.confirm("Discard your unfinished reply?")
-  ) {
-    window.location.hash = threadHref(state.threadUri);
+  if (draftHref && !window.confirm("Discard your unfinished reply?")) {
+    window.location.hash = draftHref;
     return;
   }
   scrollPositions.set(currentRoute, window.scrollY);
@@ -705,7 +900,7 @@ const route = () => {
     menu.open = false;
   });
   pauseVideos(document);
-  ["timeline", "notifications", "thread"].forEach((name) => {
+  ["timeline", "notifications", "thread", "profile"].forEach((name) => {
     $(`view-${name}`).hidden = name !== view;
     const tab = $(`tab-${name}`);
     if (tab) {
@@ -719,6 +914,9 @@ const route = () => {
   if (threadUri && threadUri !== state.threadUri) {
     window.scrollTo(0, 0);
     loadThread(threadUri);
+  } else if (profileActor && profileActor !== state.profileActor) {
+    window.scrollTo(0, 0);
+    loadProfile(profileActor);
   } else {
     window.scrollTo(0, scrollPositions.get(hash) || 0);
   }
@@ -726,17 +924,39 @@ const route = () => {
 
 window.history.scrollRestoration = "manual";
 window.addEventListener("hashchange", route);
-$("thread-back").addEventListener("click", () => {
+const goBack = () => {
   if (window.history.length > 1) {
     window.history.back();
   } else {
     window.location.hash = "#/";
   }
-});
+};
+$("thread-back").addEventListener("click", goBack);
+$("profile-back").addEventListener("click", goBack);
+
+// Bluesky itself has no shield, so nothing leads there without a warning.
+const guardBlueskyLink = (event) => {
+  const link = event.target.closest?.("a[href]");
+  if (
+    link &&
+    prefs.on &&
+    event.button !== 2 &&
+    isBlueskyUrl(link.href) &&
+    !window.confirm("Open Bluesky? The shield doesn't work there, so you may see spoilers.")
+  ) {
+    event.preventDefault();
+  }
+};
+document.addEventListener("click", guardBlueskyLink);
+document.addEventListener("auxclick", guardBlueskyLink);
 
 $("refresh").addEventListener("click", async (event) => {
   const onThread = currentRoute.startsWith("#/thread/") && state.threadUri;
-  const discard = hasDraft("timeline") || (onThread && hasDraft("thread"));
+  const onProfile = currentRoute.startsWith("#/profile/") && state.profileActor;
+  const discard =
+    hasDraft("timeline") ||
+    Boolean(onThread && hasDraft("thread")) ||
+    Boolean(onProfile && hasDraft("profile-feed"));
   if (discard && !window.confirm("Refresh and discard your unfinished reply?")) {
     return;
   }
@@ -747,6 +967,9 @@ $("refresh").addEventListener("click", async (event) => {
     tasks.push(loadThread(state.threadUri, { discard }));
   } else {
     window.scrollTo(0, 0);
+  }
+  if (onProfile) {
+    tasks.push(loadProfile(state.profileActor, { discard }));
   }
   await Promise.all(tasks);
   button.disabled = false;
@@ -763,9 +986,7 @@ $("shield-toggle").addEventListener("click", () => {
   if (prefs.on && !window.confirm("Turn off the shield? Spoilers will show right away.")) {
     return;
   }
-  prefs.on = !prefs.on;
-  writePref("boomsky-hide-pacers", prefs.on);
-  applyShield();
+  setShield(!prefs.on);
 });
 
 $("caught-up").addEventListener("click", () => {
@@ -790,6 +1011,7 @@ $("settings-button").addEventListener("click", () => {
   fillLists(prefs.keywords, prefs.blockedHandles);
   openedCaughtUp = toLocalInput(prefs.caughtUpAt);
   settingsForm.elements.caughtUp.value = openedCaughtUp;
+  settingsForm.elements.gameNights.checked = prefs.gameNights;
   $("settings").showModal();
 });
 $("cancel-settings").addEventListener("click", () => $("settings").close());
@@ -803,7 +1025,9 @@ const saveList = (key, list, defaults) => {
 };
 
 settingsForm.addEventListener("submit", () => {
-  const { keywords, blocked, caughtUp } = settingsForm.elements;
+  const { keywords, blocked, caughtUp, gameNights } = settingsForm.elements;
+  prefs.gameNights = gameNights.checked;
+  writePref("boomsky-game-nights", prefs.gameNights);
   prefs.keywords = saveList("boomsky-keywords", parseList(keywords.value), DEFAULT_KEYWORDS);
   prefs.blockedHandles = saveList("boomsky-blocked", parseList(blocked.value), DEFAULT_BLOCKED_HANDLES);
   if (caughtUp.value !== openedCaughtUp) {
@@ -843,6 +1067,15 @@ $("lightbox").addEventListener("click", (event) => {
 /* Start */
 
 applyShield();
+loadSchedule();
+writePref("boomsky-hide-pacers", null); // older versions remembered the shield being off
+setInterval(checkClock, 60_000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    checkClock();
+    loadSchedule();
+  }
+});
 if (client.restore()) {
   showApp();
 } else {

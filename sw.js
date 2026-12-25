@@ -5,6 +5,7 @@ const PRECACHE_URLS = [
   "index.html",
   "styles.css",
   "manifest.webmanifest",
+  "schedule.json",
   "favicon-orange.svg",
   "favicon-navy.svg",
   "js/app.js",

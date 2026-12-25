@@ -1,3 +1,5 @@
+import { internalHref } from "./richtext.js";
+
 export const $ = (id) => document.getElementById(id);
 
 export const el = (tag, props = {}, ...children) => {
@@ -37,3 +39,9 @@ export const safeUrl = (value) => {
 };
 
 export const external = { target: "_blank", rel: "noopener noreferrer" };
+
+// Bluesky links stay in BoomSky, behind the shield, whenever there's a page for them.
+export const linkProps = (url) => {
+  const internal = internalHref(url);
+  return internal ? { href: internal } : { href: url, ...external };
+};

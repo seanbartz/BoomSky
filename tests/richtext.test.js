@@ -85,3 +85,19 @@ test("timeAgo", () => {
   assert.equal(timeAgo("nope", now), "");
   assert.equal(timeAgo(null, now), "");
 });
+
+test("bsky.app links map to pages in the app", async () => {
+  const { internalHref, isBlueskyUrl } = await import("../js/richtext.js");
+  assert.equal(internalHref("https://bsky.app/profile/a.com"), "#/profile/a.com");
+  assert.equal(
+    internalHref("https://bsky.app/profile/a.com/post/3k"),
+    `#/thread/${encodeURIComponent("at://a.com/app.bsky.feed.post/3k")}`,
+  );
+  ["https://bsky.app/hashtag/x", "https://bsky.app/profile/a.com/feed/x", "https://bsky.app.evil.com/profile/a", "nope"].forEach(
+    (url) => assert.equal(internalHref(url), null, url),
+  );
+  assert.equal(isBlueskyUrl("https://bsky.app/hashtag/x"), true);
+  assert.equal(isBlueskyUrl("https://go.bsky.app/x"), true);
+  assert.equal(isBlueskyUrl("https://bsky.app/settings/app-passwords"), false);
+  assert.equal(isBlueskyUrl("https://notbsky.app/"), false);
+});

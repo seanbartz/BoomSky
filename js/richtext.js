@@ -1,5 +1,40 @@
 const encoder = new TextEncoder();
 
+export const threadHref = (uri) => `#/thread/${encodeURIComponent(uri)}`;
+export const profileHref = (actor) => `#/profile/${encodeURIComponent(actor)}`;
+
+// Where a bsky.app link opens inside BoomSky, or null if it has no page here.
+export const internalHref = (value) => {
+  try {
+    const url = new URL(value);
+    if (!/^(www\.)?bsky\.app$/.test(url.hostname)) {
+      return null;
+    }
+    const [section, actor, kind, rkey, ...rest] = url.pathname
+      .split("/")
+      .filter(Boolean)
+      .map(decodeURIComponent);
+    if (section !== "profile" || !actor || rest.length) {
+      return null;
+    }
+    if (!kind) {
+      return profileHref(actor);
+    }
+    return kind === "post" && rkey ? threadHref(`at://${actor}/app.bsky.feed.post/${rkey}`) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const isBlueskyUrl = (value) => {
+  try {
+    const { hostname, pathname } = new URL(value);
+    return /(^|\.)bsky\.(app|social)$/.test(hostname) && !pathname.startsWith("/settings");
+  } catch {
+    return false;
+  }
+};
+
 const isWebUrl = (url) => {
   if (typeof url !== "string") {
     return false;

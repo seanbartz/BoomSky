@@ -90,6 +90,88 @@ export const createMatcher = (keywords) => {
   };
 };
 
+// Extra words hidden on game nights. Broad on purpose: "heat" and "magic" cost a few
+// harmless posts for one evening.
+const GAME_NIGHT_KEYWORDS = [
+  "nba", "wnba", "basketball", "hoops", "buzzer", "buzzer beater", "overtime", "double overtime",
+  "2ot", "triple double", "double double", "game winner", "game winning", "tip off", "tipoff",
+  "halftime", "4th quarter", "fourth quarter", "4q", "final score", "refs", "free throw",
+  "free throws", "turnovers", "blowout", "comeback", "choke job", "what a game", "what a win",
+  "what a finish", "what a shot", "what a loss", "what a comeback", "this team", "this game",
+  "that game", "we won", "we lost", "let's go", "lets go", "eastern conference", "western conference",
+  "playoffs", "play in", "nba cup", "at the half", "we win", "indiana", "indy", "ind",
+  "jarace", "huff", "nance", "sheppard", "quenton", "braden", "wesley", "kobe",
+  "hawks", "celtics", "nets", "hornets", "bulls", "cavaliers", "cavs", "mavericks", "mavs",
+  "nuggets", "pistons", "warriors", "dubs", "rockets", "clippers", "lakers", "grizzlies", "heat",
+  "bucks", "timberwolves", "wolves", "pelicans", "knicks", "thunder", "okc", "magic", "76ers",
+  "sixers", "suns", "trail blazers", "blazers", "kings", "spurs", "raptors", "jazz", "wizards",
+];
+
+const isGameScore = (value, low) => value >= low && value <= 199;
+
+// "112-109", "112/109", "112 to 109F", or two nearby totals: "NYK 109 @ IND 112".
+const hasScore = (text) => {
+  const plain = normalize(text);
+  const pairs = plain.matchAll(
+    /(?<!\p{N}|\p{N}[.:/-]|\$)(\d{2,3})\s*(?:[-\u2010-\u2015\u2212/:]|to)\s*(\d{2,3})(?!\p{N}|%|[./:-]\d)/gu,
+  );
+  for (const [, a, b] of pairs) {
+    if (isGameScore(Number(a), 30) && isGameScore(Number(b), 30)) {
+      return true;
+    }
+  }
+  const totals = [...plain.matchAll(/(?<!\p{N}|\p{N}[.,:/-]|\$)\d{2,3}(?!\p{N}|%|[.,]\d)/gu)];
+  return totals.slice(1).some((match, index) => {
+    const previous = totals[index];
+    const gap = plain.slice(previous.index + previous[0].length, match.index);
+    return (
+      gap.length <= 20 &&
+      /[^\d\s]/.test(gap) &&
+      match[0] !== previous[0] &&
+      isGameScore(Number(match[0]), 60) &&
+      isGameScore(Number(previous[0]), 60)
+    );
+  });
+};
+
+// #INDvsNYK, #NYKatIND
+const TEAM_TAG = /#(?:ind(?:vs?|at)\p{L}|\p{L}+(?:vs?|at)ind(?!\p{L}))/iu;
+
+// Photos and videos nobody described could show anything, including a scoreboard.
+const hasUndescribedMedia = (value) => {
+  const seen = new WeakSet();
+  const walk = (node) => {
+    if (!node || typeof node !== "object" || seen.has(node)) {
+      return false;
+    }
+    seen.add(node);
+    if (Array.isArray(node)) {
+      return node.some(walk);
+    }
+    if (Array.isArray(node.images) && node.images.some((image) => !image?.alt?.trim())) {
+      return true;
+    }
+    if ((node.playlist || node.$type?.startsWith("app.bsky.embed.video")) && !node.alt?.trim()) {
+      return true;
+    }
+    return Object.entries(node).some(([key, child]) => !SKIP_KEYS.has(key) && walk(child));
+  };
+  return walk(value);
+};
+
+export const GAME_NIGHT_MS = 24 * 60 * 60 * 1000;
+const GAME_LENGTH_MS = 2 * 60 * 60 * 1000;
+
+// The tip-off whose spoilers could reach something posted at `time`, or null.
+// Being caught up only counts once the game could be over.
+export const gameNightAt = (games, time, caughtUpAt) =>
+  games.findLast(
+    (start) =>
+      time >= start &&
+      time < start + GAME_NIGHT_MS &&
+      !(Number.isFinite(caughtUpAt) && caughtUpAt >= start + GAME_LENGTH_MS),
+  ) ?? null;
+
 const TEXT_KEYS = new Set(["text", "title", "description", "alt", "displayName", "name"]);
 const SKIP_KEYS = new Set(["viewer", "labels", "associated", "verification"]);
 
@@ -108,7 +190,7 @@ export const collectVisible = (value) => {
       return;
     }
     for (const [key, child] of Object.entries(node)) {
-      // Profile bios (objects with a handle) are never displayed.
+      // Profile bios (objects with a handle) never show beside a post.
       if (SKIP_KEYS.has(key) || (key === "description" && "handle" in node)) {
         continue;
       }
@@ -135,14 +217,44 @@ export const collectVisible = (value) => {
 
 const toTime = (value) => (typeof value === "string" ? Date.parse(value) : NaN);
 
+// When each post inside `value` (quotes, reply parents) was posted.
+const indexedTimes = (value) => {
+  const times = [];
+  const walk = (node) => {
+    if (!node || typeof node !== "object") {
+      return;
+    }
+    if (node.author && node.indexedAt) {
+      times.push(toTime(node.indexedAt));
+    }
+    Object.entries(node).forEach(([key, child]) => {
+      if (key !== "author" && !SKIP_KEYS.has(key)) {
+        walk(child);
+      }
+    });
+  };
+  walk(value);
+  return times;
+};
+
 export const createShield = ({
   on = true,
   keywords = DEFAULT_KEYWORDS,
   blockedHandles = DEFAULT_BLOCKED_HANDLES,
   caughtUpAt = null,
+  gameNights = false,
+  games = [], // tip-off times in ms, or null while unknown
 } = {}) => {
   const matches = createMatcher(keywords);
+  const matchesGameNight = createMatcher(gameNights ? GAME_NIGHT_KEYWORDS : []);
   const blocked = new Set([...(blockedHandles ?? [])].map((h) => h.toLowerCase().replace(/^@/, "")));
+
+  const isStrictAt = (time) =>
+    gameNights &&
+    (games === null || gameNightAt(games, Number.isNaN(time) ? Date.now() : time, caughtUpAt) !== null);
+
+  const isTextSpoiler = (text, strict) =>
+    matches(text) || (strict && (matchesGameNight(text) || hasScore(text) || TEAM_TAG.test(text)));
 
   const isSpoiler = (time, content) => {
     if (!on) {
@@ -152,7 +264,13 @@ export const createShield = ({
       return false;
     }
     const { text, handles } = collectVisible(content);
-    return matches(text) || handles.some((handle) => blocked.has(handle));
+    // A reply or quote the next day still shows the game-night post it is about.
+    const strict = [time, ...indexedTimes(content)].some(isStrictAt);
+    return (
+      isTextSpoiler(text, strict) ||
+      handles.some((handle) => blocked.has(handle)) ||
+      (strict && hasUndescribedMedia(content))
+    );
   };
 
   const postTime = (post) => {
@@ -161,6 +279,8 @@ export const createShield = ({
   };
 
   return {
+    // For names and bios, which have no time of their own.
+    isProfileTextSpoiler: (text) => on && isTextSpoiler(text || "", isStrictAt(Date.now())),
     isPostSpoiler: (post) => isSpoiler(postTime(post), post),
     isFeedItemSpoiler: (item) =>
       isSpoiler(postTime(item?.post), [
