@@ -1,0 +1,38 @@
+name: Update game schedule
+
+on:
+  schedule:
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/update-schedule.mjs", ".github/workflows/schedule.yml"]
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: schedule
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: node scripts/update-schedule.mjs
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add schedule.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update game schedule"
+          git pull --rebase origin main
+          git push
+          # Pushes made by a workflow don't start a Pages build on their own.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
