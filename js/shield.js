@@ -1,5 +1,17 @@
-// Roster as of December 24, 2026. Distinctive surnames stand alone; common ones need the full name.
+// Player names plenty of other people share. They hide posts that say them, but not every
+// post by an account called Ben or Smith.
+const COMMON_NAMES = [
+  "aaron", "andrew", "ben", "blake", "braden", "brown", "huff", "jackson", "jalen", "jay",
+  "johnny", "kelly", "kobe", "larry", "nance", "obi", "pascal", "quenton", "sheppard", "smith",
+  "t.j.", "tj", "walker", "wesley",
+];
+
+// Roster as of December 24, 2026: every player's first name and last name on its own. The
+// full names also catch run-together hashtags like #bradensmith.
 export const DEFAULT_KEYWORDS = [
+  ...COMMON_NAMES,
+  "ivica",
+  "jarace",
   "pacers",
   "pacer",
   "haliburton",
@@ -70,7 +82,10 @@ export const createMatcher = (keywords) => {
   const alternatives = list.map((word) => word.split(/\s+/).map(escapeRegex).join("\\s+"));
   const wholeWord = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}])`, "u");
   // Short stems would hit unrelated words if matched inside tags and mentions.
-  const stems = list.map(squash).filter((stem) => [...stem].length >= 5);
+  const stems = list
+    .filter((word) => !COMMON_NAMES.includes(word))
+    .map(squash)
+    .filter((stem) => [...stem].length >= 5);
 
   const matchAnywhere = list.includes(ANYWHERE);
 
@@ -100,7 +115,6 @@ const GAME_NIGHT_KEYWORDS = [
   "what a finish", "what a shot", "what a loss", "what a comeback", "this team", "this game",
   "that game", "we won", "we lost", "let's go", "lets go", "eastern conference", "western conference",
   "playoffs", "play in", "nba cup", "at the half", "we win", "indiana", "indy", "ind",
-  "jarace", "huff", "nance", "sheppard", "quenton", "braden", "wesley", "kobe",
   "hawks", "celtics", "nets", "hornets", "bulls", "cavaliers", "cavs", "mavericks", "mavs",
   "nuggets", "pistons", "warriors", "dubs", "rockets", "clippers", "lakers", "grizzlies", "heat",
   "bucks", "timberwolves", "wolves", "pelicans", "knicks", "thunder", "okc", "magic", "76ers",
@@ -177,6 +191,7 @@ const SKIP_KEYS = new Set(["viewer", "labels", "associated", "verification"]);
 
 export const collectVisible = (value) => {
   const texts = [];
+  const accountNames = [];
   const handles = [];
   const seen = new WeakSet();
 
@@ -197,9 +212,11 @@ export const collectVisible = (value) => {
       if (typeof child === "string") {
         if (key === "handle") {
           handles.push(child.toLowerCase());
-          texts.push(`@${child}`);
+          accountNames.push(`@${child}`);
         } else if (key === "tag") {
           texts.push(`#${child}`);
+        } else if (key === "displayName") {
+          accountNames.push(child);
         } else if (TEXT_KEYS.has(key) || (key === "uri" && /^https?:/i.test(child))) {
           texts.push(child);
         }
@@ -212,7 +229,11 @@ export const collectVisible = (value) => {
   };
 
   walk(value);
-  return { text: texts.join("\n"), handles };
+  return {
+    text: [...texts, ...accountNames].join("\n"),
+    written: texts.join("\n"), // without the names of the accounts involved
+    handles,
+  };
 };
 
 const toTime = (value) => (typeof value === "string" ? Date.parse(value) : NaN);
@@ -245,7 +266,10 @@ export const createShield = ({
   gameNights = false,
   games = [], // tip-off times in ms, or null while unknown
 } = {}) => {
-  const matches = createMatcher(keywords);
+  const matchesWritten = createMatcher(keywords);
+  const matches = createMatcher(
+    [...(keywords ?? [])].filter((word) => !COMMON_NAMES.includes(word)),
+  );
   const matchesGameNight = createMatcher(gameNights ? GAME_NIGHT_KEYWORDS : []);
   const blocked = new Set([...(blockedHandles ?? [])].map((h) => h.toLowerCase().replace(/^@/, "")));
 
@@ -263,10 +287,11 @@ export const createShield = ({
     if (Number.isFinite(caughtUpAt) && time <= caughtUpAt) {
       return false;
     }
-    const { text, handles } = collectVisible(content);
+    const { text, written, handles } = collectVisible(content);
     // A reply or quote the next day still shows the game-night post it is about.
     const strict = [time, ...indexedTimes(content)].some(isStrictAt);
     return (
+      matchesWritten(written) ||
       isTextSpoiler(text, strict) ||
       handles.some((handle) => blocked.has(handle)) ||
       (strict && hasUndescribedMedia(content))

@@ -19,6 +19,8 @@ Live at <https://seanbartz.github.io/BoomSky/>.
 - **Profiles and threads** open inside BoomSky. Links that leave for Bluesky warn you first.
 - **I'm caught up** shows everything posted up to now and keeps hiding newer spoilers.
   To pick an earlier time, use "Caught up through" in Settings.
+- Every player's first and last name is hidden on its own, so any post saying "Smith" or
+  "Jackson" goes too. An account that shares a player's common name isn't hidden for that.
 - Edit the hidden words and accounts in Settings. Lists are saved per browser.
 - On a phone, use "Add to Home Screen" to install it.
 

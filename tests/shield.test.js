@@ -82,10 +82,11 @@ test("collectVisible", () => {
   };
   cyclic.self = cyclic;
   assert.deepEqual(collectVisible(cyclic), {
-    text: "a\n#b\n#c\n@Big.Example\nhttps://e.com/x",
+    text: "a\n#b\n#c\nhttps://e.com/x\n@Big.Example",
+    written: "a\n#b\n#c\nhttps://e.com/x",
     handles: ["big.example"],
   });
-  assert.deepEqual(collectVisible(null), { text: "", handles: [] });
+  assert.deepEqual(collectVisible(null), { text: "", written: "", handles: [] });
 });
 
 test("link card, image alt, tags", () => {
@@ -243,4 +244,25 @@ test("a later reply or quote can't expose a game-night post", () => {
   const quote = { embed: { record: { author, indexedAt: during.indexedAt, value: { text: "112-109" } } } };
   assert.equal(strict.isPostSpoiler(at(30, "ha", quote)), true);
   assert.equal(strict.isFeedItemSpoiler({ post: later, reply: { parent: at(29, "112-109") } }), false);
+});
+
+test("each player's first and last name is caught on its own", () => {
+  const names =
+    "Tyrese Haliburton Andrew Nembhard Braden Smith Quenton Jackson T.J. TJ McConnell Ben Sheppard " +
+    "Johnny Furphy Pascal Siakam Kelly Oubre Aaron Nesmith Larry Nance Obi Toppin Jalen Slawson " +
+    "Kobe Brown Jay Huff Ivica Zubac Jarace Walker Blake Wesley";
+  names.split(" ").forEach((name) => {
+    assert.equal(shield.isPostSpoiler(post({}, { text: `${name} for three` })), true, name);
+    assert.equal(shield.isPostSpoiler(post({}, { text: `wow, ${name.toLowerCase()}!` })), true, name);
+  });
+  ["brownies", "#brownies", "Benjamin", "blacksmith", "#smithsonian", "Jacksonville"].forEach((text) =>
+    assert.equal(shield.isPostSpoiler(post({}, { text })), false, text),
+  );
+});
+
+test("sharing a player's common name doesn't hide an account", () => {
+  const ben = { handle: "ben-smith.bsky.social", displayName: "Ben Smith" };
+  assert.equal(shield.isPostSpoiler({ ...post({}, { text: "nice walk" }), author: ben }), false);
+  assert.equal(shield.isProfileTextSpoiler("Ben Smith"), false);
+  assert.equal(shield.isPostSpoiler({ ...post({}, { text: "Smith!" }), author: ben }), true);
 });
