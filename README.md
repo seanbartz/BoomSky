@@ -16,6 +16,9 @@ Live at <https://seanbartz.github.io/BoomSky/>.
   hours at most), it also hides anything like a score, NBA talk, and photos or videos with
   no description. If the schedule can't load, it stays this strict. You can turn this off in
   Settings.
+- **Accounts you follow** are checked weekly while the app is open. Accounts that mostly post
+  about the Pacers are hidden. Ones that sometimes do during games are hidden from 30 minutes
+  before tip-off to 5 hours after. Review them in Settings. The results stay in your browser.
 - **Profiles and threads** open inside BoomSky. Links that leave for Bluesky warn you first.
 - **I'm caught up** shows everything posted up to now and keeps hiding newer spoilers.
   To pick an earlier time, use "Caught up through" in Settings.

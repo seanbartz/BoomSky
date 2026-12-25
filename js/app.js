@@ -2,6 +2,7 @@ import { createClient } from "./api.js";
 import { createComposer } from "./composer.js";
 import { $, el, external, safeUrl, toast } from "./dom.js";
 import { avatar, createPostRenderer, nameOf, profileLink, profileUrl, richText, timestamp } from "./posts.js";
+import { emptyScan, isScanDue, scanFollows } from "./follows.js";
 import { detectFacets, isBlueskyUrl, profileHref, threadHref } from "./richtext.js";
 import {
   DEFAULT_BLOCKED_HANDLES,
@@ -28,6 +29,7 @@ const prefs = {
   keywords: readPref("boomsky-keywords", null) ?? DEFAULT_KEYWORDS,
   blockedHandles: readPref("boomsky-blocked", null) ?? DEFAULT_BLOCKED_HANDLES,
   caughtUpAt: readPref("boomsky-caught-up", null),
+  keepShowing: readPref("boomsky-keep-showing", []),
   gameNights: readPref("boomsky-game-nights", true) !== false,
   games: null, // tip-off times; strict until this visit's schedule check finishes
 };
@@ -55,6 +57,8 @@ let profileRequest = 0;
 let shieldOffAt = null;
 let scheduleChecked = false;
 let shield = createShield(prefs);
+let scan = emptyScan("");
+let scanning = false;
 let currentRoute = "#/";
 const scrollPositions = new Map();
 
@@ -148,8 +152,18 @@ const shieldText = () => {
     : "Hiding possible Pacers spoilers.";
 };
 
+// Accounts found by the follow check, minus any the user chose to keep showing.
+const foundAccounts = (kind) =>
+  Object.entries(scan.accounts)
+    .filter(([did, account]) => account.kind === kind && !prefs.keepShowing.includes(did))
+    .map(([, account]) => account.handle);
+
 const applyShield = () => {
-  shield = createShield(prefs);
+  shield = createShield({
+    ...prefs,
+    blockedHandles: [...prefs.blockedHandles, ...foundAccounts("creator")],
+    gameTimeHandles: foundAccounts("game"),
+  });
   const { on, caughtUpAt } = prefs;
   $("shield-toggle").setAttribute("aria-checked", String(on));
   document.body.classList.toggle("theme-navy", !on);
@@ -185,6 +199,7 @@ const checkClock = () => {
     toast("The shield is back on.");
   }
   $("shield-text").textContent = shieldText();
+  checkFollows();
 };
 
 const loadSchedule = async () => {
@@ -205,6 +220,7 @@ const loadSchedule = async () => {
   prefs.games ??= readGames(readPref("boomsky-games", null));
   scheduleChecked = true;
   applyShield();
+  checkFollows();
 };
 
 const setCaughtUp = (value) => {
@@ -239,11 +255,65 @@ const showApp = async () => {
   $("signin").hidden = true;
   $("app").hidden = false;
   $("sign-out").hidden = false;
+  const saved = readPref("boomsky-follows", null);
+  scan = saved?.did === client.session.did && saved.accounts ? saved : emptyScan(client.session.did);
+  applyShield();
   $("main-composer").replaceChildren(
     createComposer({ label: "What's up?", submitLabel: "Post", onSubmit: submitPost }),
   );
   route();
   await Promise.all([refreshTimeline(), refreshNotifications()]);
+  checkFollows();
+};
+
+/* Follow check: looks for Pacers accounts among the people you follow. */
+
+const checkFollows = async ({ force = false } = {}) => {
+  // Without tip-off times there's no telling who posts during games.
+  if (scanning || !client.session || !prefs.games || (!force && !isScanDue(scan))) {
+    return;
+  }
+  const session = state;
+  const current = scan;
+  const isActive = () => session === state && current === scan;
+  let hidden = "";
+  scanning = true;
+  try {
+    await scanFollows({
+      client,
+      scan: current,
+      games: prefs.games,
+      force,
+      isActive,
+      onUpdate: () => {
+        writePref("boomsky-follows", current);
+        const next = [...foundAccounts("creator"), "|", ...foundAccounts("game")].join();
+        if (next !== hidden) {
+          hidden = next;
+          applyShield();
+        }
+        updateScanStatus();
+      },
+    });
+  } catch (error) {
+    if (force && isActive()) {
+      toast(error.message);
+    }
+  } finally {
+    scanning = false;
+    updateScanStatus();
+  }
+};
+
+const updateScanStatus = () => {
+  const accounts = Object.values(scan.accounts);
+  const checked = accounts.filter((account) => account.checkedAt).length;
+  $("scan-now").disabled = scanning || !client.session;
+  $("scan-status").textContent = !accounts.length
+    ? scanning
+      ? "Checking…"
+      : "Not checked yet."
+    : `${scanning ? "Checking… " : ""}${checked} of ${accounts.length} accounts checked.`;
 };
 
 $("signin-form").addEventListener("submit", async (event) => {
@@ -1012,8 +1082,47 @@ $("settings-button").addEventListener("click", () => {
   openedCaughtUp = toLocalInput(prefs.caughtUpAt);
   settingsForm.elements.caughtUp.value = openedCaughtUp;
   settingsForm.elements.gameNights.checked = prefs.gameNights;
+  renderFound();
+  updateScanStatus();
   $("settings").showModal();
 });
+const FOUND_GROUPS = [
+  ["creator", "Pacers accounts, always hidden"],
+  ["game", "Hidden only around games"],
+];
+
+const renderFound = () => {
+  const groups = FOUND_GROUPS.map(([kind, title]) => {
+    const found = Object.entries(scan.accounts).filter(([, account]) => account.kind === kind);
+    return found.length
+      ? el(
+          "div",
+          {},
+          el("strong", {}, title),
+          found.map(([did, { handle }]) =>
+            el(
+              "label",
+              { class: "check" },
+              el("input", { type: "checkbox", value: did, checked: !prefs.keepShowing.includes(did) }),
+              el("span", {}, `@${handle}`),
+            ),
+          ),
+        )
+      : null;
+  });
+  $("found-accounts").replaceChildren(...groups.filter(Boolean));
+};
+
+$("scan-now").addEventListener("click", async () => {
+  const done = checkFollows({ force: true });
+  updateScanStatus();
+  await done;
+  // Don't undo boxes that were changed while the check ran.
+  if (![...$("found-accounts").querySelectorAll("input")].some((box) => box.checked !== box.defaultChecked)) {
+    renderFound();
+  }
+});
+
 $("cancel-settings").addEventListener("click", () => $("settings").close());
 $("reset-lists").addEventListener("click", () => fillLists(DEFAULT_KEYWORDS, DEFAULT_BLOCKED_HANDLES));
 
@@ -1027,6 +1136,13 @@ const saveList = (key, list, defaults) => {
 settingsForm.addEventListener("submit", () => {
   const { keywords, blocked, caughtUp, gameNights } = settingsForm.elements;
   prefs.gameNights = gameNights.checked;
+  const boxes = [...$("found-accounts").querySelectorAll("input")];
+  const listed = new Set(boxes.map((box) => box.value));
+  prefs.keepShowing = [
+    ...prefs.keepShowing.filter((did) => !listed.has(did)),
+    ...boxes.filter((box) => !box.checked).map((box) => box.value),
+  ];
+  writePref("boomsky-keep-showing", prefs.keepShowing);
   writePref("boomsky-game-nights", prefs.gameNights);
   prefs.keywords = saveList("boomsky-keywords", parseList(keywords.value), DEFAULT_KEYWORDS);
   prefs.blockedHandles = saveList("boomsky-blocked", parseList(blocked.value), DEFAULT_BLOCKED_HANDLES);

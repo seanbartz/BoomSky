@@ -239,9 +239,15 @@ export const createClient = ({
       });
     },
 
-    getAuthorFeed(actor, { limit = 30, cursor } = {}) {
+    getAuthorFeed(actor, { limit = 30, cursor, filter = "posts_and_author_threads" } = {}) {
       return request("app.bsky.feed.getAuthorFeed", "Unable to load this person's posts. Please try again.", {
-        query: { actor, limit, cursor, filter: "posts_and_author_threads" },
+        query: { actor, limit, cursor, filter },
+      });
+    },
+
+    getFollows(actor, { limit = 100, cursor } = {}) {
+      return request("app.bsky.graph.getFollows", "Unable to load the accounts you follow.", {
+        query: { actor, limit, cursor },
       });
     },
 

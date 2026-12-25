@@ -14,6 +14,7 @@ const PRECACHE_URLS = [
   "js/richtext.js",
   "js/composer.js",
   "js/dom.js",
+  "js/follows.js",
   "js/media.js",
   "js/posts.js",
   "js/storage.js",

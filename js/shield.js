@@ -174,6 +174,8 @@ const hasUndescribedMedia = (value) => {
 };
 
 export const GAME_NIGHT_MS = 24 * 60 * 60 * 1000;
+const GAME_TIME_BEFORE_MS = 30 * 60 * 1000;
+const GAME_TIME_AFTER_MS = 5 * 60 * 60 * 1000;
 const GAME_LENGTH_MS = 2 * 60 * 60 * 1000;
 
 // The tip-off whose spoilers could reach something posted at `time`, or null.
@@ -238,15 +240,15 @@ export const collectVisible = (value) => {
 
 const toTime = (value) => (typeof value === "string" ? Date.parse(value) : NaN);
 
-// When each post inside `value` (quotes, reply parents) was posted.
-const indexedTimes = (value) => {
-  const times = [];
+// Who posted each post inside `value` (quotes and reply parents too), and when.
+const collectPosts = (value) => {
+  const posts = [];
   const walk = (node) => {
     if (!node || typeof node !== "object") {
       return;
     }
     if (node.author && node.indexedAt) {
-      times.push(toTime(node.indexedAt));
+      posts.push({ handle: node.author.handle, time: toTime(node.indexedAt) });
     }
     Object.entries(node).forEach(([key, child]) => {
       if (key !== "author" && !SKIP_KEYS.has(key)) {
@@ -255,7 +257,7 @@ const indexedTimes = (value) => {
     });
   };
   walk(value);
-  return times;
+  return posts;
 };
 
 export const createShield = ({
@@ -264,6 +266,7 @@ export const createShield = ({
   blockedHandles = DEFAULT_BLOCKED_HANDLES,
   caughtUpAt = null,
   gameNights = false,
+  gameTimeHandles = [], // accounts hidden only around games
   games = [], // tip-off times in ms, or null while unknown
 } = {}) => {
   const matchesWritten = createMatcher(keywords);
@@ -273,6 +276,18 @@ export const createShield = ({
   const matchesGameNight = createMatcher(gameNights ? GAME_NIGHT_KEYWORDS : []);
   const blocked = new Set([...(blockedHandles ?? [])].map((h) => h.toLowerCase().replace(/^@/, "")));
 
+  const gameTimers = new Set(gameTimeHandles.map((handle) => handle.toLowerCase()));
+  const isAroundUnseenGame = (time) =>
+    games === null ||
+    games.some(
+      (start) =>
+        time >= start - GAME_TIME_BEFORE_MS &&
+        time <= start + GAME_TIME_AFTER_MS &&
+        !(Number.isFinite(caughtUpAt) && caughtUpAt >= start + GAME_LENGTH_MS),
+    );
+  const isGameTimePost = ({ handle, time }) =>
+    gameTimers.has(handle?.toLowerCase()) && isAroundUnseenGame(time);
+
   const isStrictAt = (time) =>
     gameNights &&
     (games === null || gameNightAt(games, Number.isNaN(time) ? Date.now() : time, caughtUpAt) !== null);
@@ -280,7 +295,7 @@ export const createShield = ({
   const isTextSpoiler = (text, strict) =>
     matches(text) || (strict && (matchesGameNight(text) || hasScore(text) || TEAM_TAG.test(text)));
 
-  const isSpoiler = (time, content) => {
+  const isSpoiler = (time, content, sharedBy = []) => {
     if (!on) {
       return false;
     }
@@ -289,11 +304,13 @@ export const createShield = ({
     }
     const { text, written, handles } = collectVisible(content);
     // A reply or quote the next day still shows the game-night post it is about.
-    const strict = [time, ...indexedTimes(content)].some(isStrictAt);
+    const posts = collectPosts(content);
+    const strict = [time, ...posts.map((post) => post.time)].some(isStrictAt);
     return (
       matchesWritten(written) ||
       isTextSpoiler(text, strict) ||
       handles.some((handle) => blocked.has(handle)) ||
+      [...posts, ...sharedBy].some(isGameTimePost) ||
       (strict && hasUndescribedMedia(content))
     );
   };
@@ -308,14 +325,25 @@ export const createShield = ({
     isProfileTextSpoiler: (text) => on && isTextSpoiler(text || "", isStrictAt(Date.now())),
     isPostSpoiler: (post) => isSpoiler(postTime(post), post),
     isFeedItemSpoiler: (item) =>
-      isSpoiler(postTime(item?.post), [
-        item?.post,
-        item?.reply?.parent,
-        // Never displayed, but a reply in a game thread can spoil without naming the team.
-        item?.reply?.root,
-        item?.reason?.by,
-      ]),
+      isSpoiler(
+        postTime(item?.post),
+        [
+          item?.post,
+          item?.reply?.parent,
+          // Never displayed, but a reply in a game thread can spoil without naming the team.
+          item?.reply?.root,
+          item?.reason?.by,
+        ],
+        [{ handle: item?.reason?.by?.handle, time: toTime(item?.reason?.indexedAt) }],
+      ),
     isNotificationSpoiler: (notification) =>
-      isSpoiler(toTime(notification?.indexedAt), [notification?.author, notification?.record]),
+      isSpoiler(
+        toTime(notification?.indexedAt),
+        [notification?.author, notification?.record],
+        // Likes and follows say nothing about a game.
+        notification?.record?.text
+          ? [{ handle: notification.author?.handle, time: toTime(notification.indexedAt) }]
+          : [],
+      ),
   };
 };

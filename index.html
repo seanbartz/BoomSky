@@ -114,6 +114,12 @@
           <textarea name="blocked" rows="4" spellcheck="false" autocapitalize="none"></textarea>
         </label>
         <button id="reset-lists" class="small" type="button">Restore default lists</button>
+        <div class="field">
+          <span>Found among accounts you follow</span>
+          <small>BoomSky checks them weekly while it's open. Untick an account to keep showing it.</small>
+          <div id="found-accounts"></div>
+          <div class="dialog-actions"><button id="scan-now" class="small" type="button">Check now</button><small id="scan-status" role="status"></small></div>
+        </div>
         <label class="check">
           <input type="checkbox" name="gameNights" />
           <span>Hide more on game nights<br /><small>From tip-off until you're caught up, also hide scores, NBA talk, and photos or videos with no description.</small></span>

@@ -287,7 +287,13 @@ textarea {
   min-height: 44px;
 }
 
-#settings .check {
+#found-accounts .check {
+  margin: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+#settings > form > .check {
   margin-bottom: 16px;
 }
 
