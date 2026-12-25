@@ -27,7 +27,6 @@ const freshState = () => ({
   pending: new Set(),
   touched: new Map(),
   deleted: new Set(),
-  revealed: new Set(),
   notifications: [],
   notificationsCursor: null,
   threadUri: null,
@@ -40,38 +39,24 @@ let shield = createShield(prefs);
 let currentRoute = "#/";
 const scrollPositions = new Map();
 
-/* Shield: a slot shows either its content or a tap-to-reveal card. */
+/* Shield: a slot shows its content, or nothing at all. There is no per-post reveal. */
 
 const pauseVideos = (root) => root.querySelectorAll("video").forEach((video) => video.pause());
 
-const createSlot = ({ key, label, isSpoiler, build }) => {
+const createSlot = ({ isSpoiler, build }) => {
   const slot = el("div", { class: "slot" });
   let content = null;
   let hidden = null;
   slot.updateShield = () => {
-    const next = isSpoiler() && !state.revealed.has(key);
+    const next = isSpoiler();
     if (next === hidden) {
       return;
     }
     hidden = next;
+    slot.hidden = hidden;
     if (hidden) {
       pauseVideos(slot);
-      slot.replaceChildren(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "spoiler",
-            onclick: () => {
-              state.revealed.add(key);
-              updateSlots();
-              slot.querySelector("a, button")?.focus({ preventScroll: true });
-            },
-          },
-          el("strong", {}, "Possible spoiler"),
-          el("span", {}, `${label} · Tap to reveal`),
-        ),
-      );
+      slot.replaceChildren();
       return;
     }
     content ??= build();
@@ -83,7 +68,7 @@ const createSlot = ({ key, label, isSpoiler, build }) => {
   return slot;
 };
 
-// Content kept behind a card misses likes and deletions made elsewhere.
+// Content removed by the shield misses likes and deletions made elsewhere.
 const syncContent = (root) =>
   root.querySelectorAll("[data-post]").forEach((node) => {
     const uri = node.dataset.post;
@@ -96,6 +81,21 @@ const syncContent = (root) =>
 
 const updateSlots = (root = document) =>
   root.querySelectorAll(".slot").forEach((slot) => slot.updateShield());
+
+const EMPTY_NOTES = {
+  timeline: "Nothing to show right now.",
+  notifications: "Nothing to show right now.",
+  thread: "This thread is hidden while the shield is on.",
+};
+
+const updateNotes = () =>
+  Object.entries(EMPTY_NOTES).forEach(([id, message]) => {
+    const container = $(id);
+    container.querySelector(":scope > .shield-note")?.remove();
+    if (container.querySelector(".slot") && !container.querySelector(".slot:not([hidden])")) {
+      container.append(el("div", { class: "card empty shield-note" }, message));
+    }
+  });
 
 const formatTime = (ms) => {
   const date = new Date(ms);
@@ -126,14 +126,16 @@ const applyShield = () => {
     );
   }
   updateSlots();
+  updateNotes();
+  updateUnread();
+  if (client.session && !state.loading) {
+    watchForMore();
+  }
 };
 
 const setCaughtUp = (value) => {
   prefs.caughtUpAt = value;
   writePref("boomsky-caught-up", value);
-  if (value === null) {
-    state.revealed.clear();
-  }
   applyShield();
 };
 
@@ -367,8 +369,6 @@ const isRelevant = (item) => {
 
 const timelineSlot = (item) =>
   createSlot({
-    key: item.post.uri,
-    label: `Post from ${item.post.author?.handle ? `@${item.post.author.handle}` : "someone"}`,
     isSpoiler: () => shield.isFeedItemSpoiler(item),
     build: () => renderPost(item.post, { item }),
   });
@@ -390,7 +390,8 @@ const appendFeed = (feed) => {
     }
   });
   $("timeline").append(...slots);
-  return slots.length;
+  updateNotes();
+  return slots.filter((slot) => !slot.hidden).length;
 };
 
 const moreObserver = new IntersectionObserver(
@@ -462,7 +463,7 @@ const refreshTimeline = async ({ discard = false } = {}) => {
     state.cursor = cursor || null;
     const count = appendFeed(feed);
     state.emptyPages = count ? 0 : 1;
-    if (!count && !cursor) {
+    if (!$("timeline").children.length && !cursor) {
       showMessage($("timeline"), "Nothing here yet. Follow some people on Bluesky to fill it up.");
     }
   } catch (error) {
@@ -515,22 +516,24 @@ const renderNotification = (notification) => {
 };
 
 const updateUnread = () => {
-  const count = state.notifications.filter((item) => item.isRead === false).length;
+  const count = state.notifications.filter(
+    (item) => item.isRead === false && !shield.isNotificationSpoiler(item),
+  ).length;
   $("unread").textContent = count;
   $("unread").hidden = count === 0;
 };
 
-const appendNotifications = (notifications) =>
+const appendNotifications = (notifications) => {
   $("notifications").append(
     ...notifications.map((notification) =>
       createSlot({
-        key: notification.uri,
-        label: `${nameOf(notification.author) === notification.author?.handle ? "Activity" : "Notification"} from @${notification.author?.handle || "someone"}`,
         isSpoiler: () => shield.isNotificationSpoiler(notification),
         build: () => renderNotification(notification),
       }),
     ),
   );
+  updateNotes();
+};
 
 const refreshNotifications = async () => {
   const session = state;
@@ -612,11 +615,7 @@ const threadBranch = (node, { depth = 0, ancestors = [] } = {}) => {
   ingest(node.post);
   const replies = node.replies || [];
   return createSlot({
-    key: node.post.uri,
-    label: `Post from @${node.post.author?.handle || "someone"}${replies.length ? " and its replies" : ""}`,
-    isSpoiler: () =>
-      shield.isPostSpoiler(node.post) ||
-      ancestors.some((post) => shield.isPostSpoiler(post) && !state.revealed.has(post.uri)),
+    isSpoiler: () => [node.post, ...ancestors].some(shield.isPostSpoiler),
     build: () =>
       el(
         "div",
@@ -662,6 +661,7 @@ const loadThread = async (uri, { discard = true } = {}) => {
     );
     const focus = threadBranch(thread, { ancestors: posts.filter(Boolean) });
     container.replaceChildren(...parents, focus);
+    updateNotes();
     if (parents.length && currentRoute === threadHref(uri)) {
       focus.scrollIntoView();
     }
@@ -762,9 +762,6 @@ $("load-more").addEventListener("click", () => {
 $("shield-toggle").addEventListener("click", () => {
   prefs.on = !prefs.on;
   writePref("boomsky-hide-pacers", prefs.on);
-  if (prefs.on) {
-    state.revealed.clear();
-  }
   applyShield();
 });
 

@@ -61,7 +61,7 @@ Then visit http://localhost:5173
 - Blocked handles are defined in `DEFAULT_BLOCKED_HANDLES` in `js/shield.js`
 - Filtering should be case-insensitive
 - Check every text the UI shows: post, reply context, quotes, link cards, alt text, names, notifications
-- Hidden posts become tap-to-reveal cards (`createSlot` in `js/app.js`); their content must not be in the page
+- Hidden posts leave no trace (`createSlot` in `js/app.js`): no placeholder, count or per-post reveal, and their content must not be in the page
 
 ### UI/UX Principles
 

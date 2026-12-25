@@ -9,7 +9,7 @@ Live at <https://seanbartz.github.io/BoomSky/>.
 
 - Sign in with a Bluesky [app password](https://bsky.app/settings/app-passwords). The
   password is never saved. Tick "Keep me signed in" only on a device you trust.
-- **Pacers Shield** replaces possible spoilers with a card you can tap to reveal.
+- **Pacers Shield** removes possible spoilers completely. Nothing marks where they were.
 - **I'm caught up** shows everything posted up to now and keeps hiding newer spoilers.
   To pick an earlier time, use "Caught up through" in Settings.
 - Edit the hidden words and accounts in Settings. Lists are saved per browser.
