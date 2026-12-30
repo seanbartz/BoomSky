@@ -335,7 +335,7 @@ textarea {
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 6px;
   border-bottom: 3px solid transparent;
   color: var(--muted);
   font-weight: 600;
@@ -366,6 +366,21 @@ textarea {
   align-items: center;
   gap: 12px;
   margin-bottom: 10px;
+}
+
+.games-help {
+  margin-bottom: 10px;
+}
+
+.game-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.game-row strong {
+  flex: 1 1 180px;
 }
 
 #mark-read {

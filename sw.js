@@ -15,6 +15,7 @@ const PRECACHE_URLS = [
   "js/composer.js",
   "js/dom.js",
   "js/follows.js",
+  "js/games.js",
   "js/media.js",
   "js/posts.js",
   "js/storage.js",

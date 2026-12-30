@@ -22,6 +22,9 @@ Live at <https://seanbartz.github.io/BoomSky/>.
 - **Profiles and threads** open inside BoomSky. Links that leave for Bluesky warn you first.
 - **I'm caught up** shows everything posted up to now and keeps hiding newer spoilers.
   To pick an earlier time, use "Caught up through" in Settings.
+- **Games** lists recent games by date. Pick the last one you saw and everything posted until
+  30 minutes before the next tip-off shows, on the timeline and on profiles. "Read posts" gathers
+  what Pacers accounts posted about a game, oldest first, for up to a day after tip-off.
 - Every player's first and last name is hidden on its own, so any post saying "Smith" or
   "Jackson" goes too. An account that shares a player's common name isn't hidden for that.
 - Edit the hidden words and accounts in Settings. Lists are saved per browser.

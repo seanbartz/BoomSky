@@ -174,9 +174,22 @@ const hasUndescribedMedia = (value) => {
 };
 
 export const GAME_NIGHT_MS = 24 * 60 * 60 * 1000;
-const GAME_TIME_BEFORE_MS = 30 * 60 * 1000;
+export const GAME_TIME_BEFORE_MS = 30 * 60 * 1000;
 const GAME_TIME_AFTER_MS = 5 * 60 * 60 * 1000;
 const GAME_LENGTH_MS = 2 * 60 * 60 * 1000;
+
+// Whether being caught up to `caughtUpAt` covers the game that started at `start`.
+export const hasSeenGame = (start, caughtUpAt) =>
+  Number.isFinite(caughtUpAt) && caughtUpAt >= start + GAME_LENGTH_MS;
+
+// How far someone whose last game was `start` is caught up: until just before the next one.
+export const caughtUpThrough = (games, start) => {
+  if (games === null) {
+    return start + GAME_LENGTH_MS;
+  }
+  const next = games.find((other) => other > start);
+  return next === undefined ? start + GAME_NIGHT_MS : next - GAME_TIME_BEFORE_MS;
+};
 
 // The tip-off whose spoilers could reach something posted at `time`, or null.
 // Being caught up only counts once the game could be over.
@@ -185,7 +198,7 @@ export const gameNightAt = (games, time, caughtUpAt) =>
     (start) =>
       time >= start &&
       time < start + GAME_NIGHT_MS &&
-      !(Number.isFinite(caughtUpAt) && caughtUpAt >= start + GAME_LENGTH_MS),
+      !hasSeenGame(start, caughtUpAt),
   ) ?? null;
 
 const TEXT_KEYS = new Set(["text", "title", "description", "alt", "displayName", "name"]);
@@ -283,7 +296,7 @@ export const createShield = ({
       (start) =>
         time >= start - GAME_TIME_BEFORE_MS &&
         time <= start + GAME_TIME_AFTER_MS &&
-        !(Number.isFinite(caughtUpAt) && caughtUpAt >= start + GAME_LENGTH_MS),
+        !hasSeenGame(start, caughtUpAt),
     );
   const isGameTimePost = ({ handle, time }) =>
     gameTimers.has(handle?.toLowerCase()) && isAroundUnseenGame(time);

@@ -71,6 +71,7 @@
         <nav class="tabs" aria-label="Views">
           <a id="tab-timeline" href="#/">Timeline</a>
           <a id="tab-notifications" href="#/notifications">Notifications <span id="unread" class="pill" hidden></span></a>
+          <a id="tab-games" href="#/games">Games</a>
           <button id="refresh" class="small" type="button">Refresh</button>
         </nav>
 
@@ -84,6 +85,18 @@
           <div class="section-head"><h1>Notifications</h1><button id="mark-read" class="small" type="button">Mark all read</button></div>
           <div id="notifications" class="list"></div>
           <div class="more"><button id="more-notifications" type="button" hidden>Load more</button></div>
+        </section>
+
+        <section id="view-games" aria-label="Games" hidden>
+          <div class="section-head"><h1>Games</h1></div>
+          <p class="muted games-help">Pick the last game you saw. Posts show up until the next one tips off, and you can read back through any game you've seen.</p>
+          <div id="games" class="list"></div>
+        </section>
+
+        <section id="view-game" aria-label="Game posts" hidden>
+          <div class="section-head"><button id="game-back" class="small" type="button">← Back</button><h1 id="game-title"></h1></div>
+          <p id="game-note" class="muted games-help"></p>
+          <div id="game-feed" class="list"></div>
         </section>
 
         <section id="view-profile" aria-label="Profile" hidden>

@@ -1,7 +1,7 @@
 import { createMatcher } from "./shield.js";
 
 // Unmistakable signs only. "Smith" or "Tyrese" could be about anyone.
-const mentionsPacers = createMatcher([
+export const mentionsPacers = createMatcher([
   "pacers", "haliburton", "hali", "nembhard", "nesmith", "siakam", "mcconnell", "toppin",
   "furphy", "zubac", "oubre", "slawson", "jarace", "yes cers", "yes 'cers", "yes'cers", "yescers",
 ]);
@@ -23,7 +23,7 @@ const MIN_GAME_POSTS = 2;
 export const isAroundGame = (games, time) =>
   games.some((start) => time >= start - 30 * 60 * 1000 && time <= start + 5 * 60 * 60 * 1000);
 
-const visibleText = ({ record = {} }) =>
+export const visibleText = ({ record = {} }) =>
   [
     record.text,
     record.embed?.external?.title,
@@ -32,7 +32,7 @@ const visibleText = ({ record = {} }) =>
     .filter(Boolean)
     .join("\n");
 
-const postedAt = (post) => Date.parse(post.indexedAt || post.record?.createdAt);
+export const postedAt = (post) => Date.parse(post.indexedAt || post.record?.createdAt);
 
 // "creator": mostly posts about the Pacers. "game": sometimes does, during games.
 export const classifyAccount = ({ profile, posts, games }) => {

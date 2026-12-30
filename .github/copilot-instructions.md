@@ -17,6 +17,7 @@ BoomSky is a clean, single-page web application that reads your Bluesky timeline
 - `js/app.js` - App state, timeline, notifications, threads, navigation, settings
 - `js/shield.js` - Spoiler matching (pure, no DOM)
 - `js/follows.js` - Finds Pacers accounts among the user's follows (no DOM). Results stay in the browser: this repo is public
+- `js/games.js` - Gathers posts about one game from Pacers accounts (no DOM)
 - `js/api.js` - Bluesky API client and session refresh (no DOM)
 - `js/richtext.js` - Links, mentions, character counts, relative times (no DOM)
 - `js/posts.js`, `js/composer.js`, `js/media.js`, `js/dom.js`, `js/storage.js` - UI building blocks

@@ -3,18 +3,22 @@ import { createComposer } from "./composer.js";
 import { $, el, external, safeUrl, toast } from "./dom.js";
 import { avatar, createPostRenderer, nameOf, profileLink, profileUrl, richText, timestamp } from "./posts.js";
 import { emptyScan, isScanDue, scanFollows } from "./follows.js";
+import { fetchGamePosts, gameWindow } from "./games.js";
 import { detectFacets, isBlueskyUrl, profileHref, threadHref } from "./richtext.js";
 import {
   DEFAULT_BLOCKED_HANDLES,
   DEFAULT_KEYWORDS,
+  caughtUpThrough,
   createShield,
   gameNightAt,
+  hasSeenGame,
   parseList,
 } from "./shield.js";
 import { readPref, safeStorage, writePref } from "./storage.js";
 
 const PAGE_SIZE = 50;
 const MAX_EMPTY_PAGES = 5;
+const GAMES_LISTED = 15;
 const REACTION_GRACE_MS = 60_000; // Bluesky can take a moment to report a new like back
 const SHIELD_OFF_LIMIT_MS = 3 * 60 * 60 * 1000;
 const DEFAULT_HANDLE = "excitedstate.bsky.social";
@@ -29,6 +33,7 @@ const prefs = {
   keywords: readPref("boomsky-keywords", null) ?? DEFAULT_KEYWORDS,
   blockedHandles: readPref("boomsky-blocked", null) ?? DEFAULT_BLOCKED_HANDLES,
   caughtUpAt: readPref("boomsky-caught-up", null),
+  seenGame: readPref("boomsky-seen-game", null), // tip-off of the last game seen; sets caughtUpAt
   keepShowing: readPref("boomsky-keep-showing", []),
   gameNights: readPref("boomsky-game-nights", true) !== false,
   games: null, // tip-off times; strict until this visit's schedule check finishes
@@ -48,12 +53,14 @@ const freshState = () => ({
   threadUri: null,
   profileActor: null,
   profileCursor: null,
+  gameStart: null,
 });
 
 let state = freshState();
 let generation = 0; // bumped on refresh and sign-out so late responses are ignored
 let threadRequest = 0;
 let profileRequest = 0;
+let gameRequest = 0;
 let shieldOffAt = null;
 let scheduleChecked = false;
 let shield = createShield(prefs);
@@ -112,6 +119,7 @@ const EMPTY_NOTES = {
   notifications: "Nothing to show right now.",
   thread: "This thread is hidden while the shield is on.",
   "profile-feed": "Nothing to show right now.",
+  "game-feed": "Nothing to show right now.",
 };
 
 const updateNotes = () =>
@@ -133,6 +141,15 @@ const formatTime = (ms) => {
   });
 };
 
+const formatGame = (start) =>
+  new Date(start).toLocaleString([], {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
 const shieldText = () => {
   const { on, caughtUpAt, gameNights, games } = prefs;
   if (!on) {
@@ -147,6 +164,9 @@ const shieldText = () => {
   if (tipOff !== null) {
     return `Game night since ${formatTime(tipOff)}. Scores and NBA talk are hidden too.`;
   }
+  if (caughtUpAt > Date.now()) {
+    return `Caught up until the next game. Spoilers after ${formatTime(caughtUpAt)} are hidden.`;
+  }
   return caughtUpAt
     ? `Caught up to ${formatTime(caughtUpAt)}. Newer spoilers are hidden.`
     : "Hiding possible Pacers spoilers.";
@@ -159,6 +179,10 @@ const foundAccounts = (kind) =>
     .map(([, account]) => account.handle);
 
 const applyShield = () => {
+  if (prefs.seenGame !== null) {
+    // Worked out each time, in case the next game moves.
+    prefs.caughtUpAt = caughtUpThrough(prefs.games, prefs.seenGame);
+  }
   shield = createShield({
     ...prefs,
     blockedHandles: [...prefs.blockedHandles, ...foundAccounts("creator")],
@@ -169,7 +193,7 @@ const applyShield = () => {
   document.body.classList.toggle("theme-navy", !on);
   $("favicon").href = on ? "favicon-orange.svg" : "favicon-navy.svg";
   $("shield-text").textContent = shieldText();
-  $("caught-up").hidden = !on;
+  $("caught-up").hidden = !on || caughtUpAt > Date.now();
   $("undo-caught-up")?.remove();
   if (on && caughtUpAt) {
     $("shield-bar").append(
@@ -179,6 +203,8 @@ const applyShield = () => {
   updateSlots();
   updateNotes();
   updateUnread();
+  renderGames();
+  syncGame();
   if (client.session && !state.loading) {
     watchForMore();
   }
@@ -199,6 +225,7 @@ const checkClock = () => {
     toast("The shield is back on.");
   }
   $("shield-text").textContent = shieldText();
+  $("caught-up").hidden = !prefs.on || prefs.caughtUpAt > Date.now();
   checkFollows();
 };
 
@@ -225,8 +252,26 @@ const loadSchedule = async () => {
 
 const setCaughtUp = (value) => {
   prefs.caughtUpAt = value;
+  prefs.seenGame = null;
   writePref("boomsky-caught-up", value);
+  writePref("boomsky-seen-game", null);
   applyShield();
+};
+
+const setSeenGame = (start) => {
+  const cutoff = caughtUpThrough(prefs.games, start);
+  if (
+    prefs.on &&
+    cutoff > (prefs.caughtUpAt ?? 0) &&
+    !window.confirm(`Seen the ${formatGame(start)} game? Spoilers posted before ${formatTime(cutoff)} will show right away.`)
+  ) {
+    return;
+  }
+  prefs.seenGame = start;
+  writePref("boomsky-seen-game", start);
+  writePref("boomsky-caught-up", null);
+  applyShield();
+  toast("Saved. Posts after that are still shielded.");
 };
 
 /* Session */
@@ -240,7 +285,7 @@ const client = createClient({
 const showSignIn = (message = "") => {
   generation += 1;
   state = freshState();
-  ["timeline", "notifications", "thread", "profile-head", "profile-feed", "main-composer"].forEach((id) => $(id).replaceChildren());
+  ["timeline", "notifications", "thread", "profile-head", "profile-feed", "game-feed", "main-composer"].forEach((id) => $(id).replaceChildren());
   scrollPositions.clear();
   $("app").hidden = true;
   $("signin").hidden = false;
@@ -861,8 +906,29 @@ const renderProfile = (profile) => {
 const appendProfileFeed = (feed) => {
   const items = feed.filter((item) => item.post?.uri && !state.deleted.has(item.post.uri));
   items.forEach((item) => ingest(item.post));
-  $("profile-feed").append(...items.map(timelineSlot));
+  const slots = items.map(timelineSlot);
+  $("profile-feed").append(...slots);
   updateNotes();
+  return slots.some((slot) => !slot.hidden);
+};
+
+// Loads older posts until one can be shown, so a writer's shielded posts don't have to be
+// paged through by hand.
+const loadOlderProfile = async (isCurrent) => {
+  for (let page = 0; page < MAX_EMPTY_PAGES && state.profileCursor; page += 1) {
+    const { feed = [], cursor } = await client.getAuthorFeed(state.profileActor, {
+      cursor: state.profileCursor,
+      limit: 100,
+    });
+    if (!isCurrent()) {
+      return;
+    }
+    state.profileCursor = cursor && cursor !== state.profileCursor ? cursor : null;
+    $("more-profile").hidden = !state.profileCursor;
+    if (appendProfileFeed(feed)) {
+      return;
+    }
+  }
 };
 
 const loadProfile = async (actor, { discard = true } = {}) => {
@@ -889,10 +955,10 @@ const loadProfile = async (actor, { discard = true } = {}) => {
     container.replaceChildren();
     state.profileCursor = cursor || null;
     $("more-profile").hidden = !cursor;
-    if (feed.length) {
-      appendProfileFeed(feed);
-    } else {
+    if (!feed.length) {
       showMessage(container, "No posts yet.");
+    } else if (!appendProfileFeed(feed)) {
+      await loadOlderProfile(isCurrent);
     }
   } catch (error) {
     if (!isCurrent()) {
@@ -912,20 +978,135 @@ $("more-profile").addEventListener("click", async (event) => {
   const session = state;
   button.disabled = true;
   try {
-    const { feed = [], cursor } = await client.getAuthorFeed(state.profileActor, {
-      cursor: state.profileCursor,
-    });
-    if (mine === profileRequest && session === state) {
-      state.profileCursor = cursor || null;
-      button.hidden = !cursor;
-      appendProfileFeed(feed);
-    }
+    await loadOlderProfile(() => mine === profileRequest && session === state);
   } catch (error) {
     toast(error.message);
   } finally {
     button.disabled = false;
   }
 });
+
+/* Games */
+
+const gameHref = (start) => `#/game/${start}`;
+
+const renderGames = () => {
+  const container = $("games");
+  const { on, games, caughtUpAt, seenGame } = prefs;
+  if (games === null) {
+    showMessage(container, scheduleChecked ? "Couldn't load the game schedule." : "Loading games…");
+    return;
+  }
+  const started = games.filter((start) => start <= Date.now()).slice(-GAMES_LISTED).reverse();
+  if (!started.length) {
+    showMessage(container, "No games yet this season.");
+    return;
+  }
+  container.replaceChildren(
+    ...started.map((start) =>
+      el(
+        "div",
+        { class: "card game-row" },
+        el("strong", {}, formatGame(start)),
+        !on || hasSeenGame(start, caughtUpAt) ? el("a", { href: gameHref(start) }, "Read posts") : null,
+        start === seenGame
+          ? el("span", { class: "pill" }, "Last one I saw")
+          : el(
+              "button",
+              {
+                class: "small",
+                type: "button",
+                "aria-label": `${formatGame(start)} is the last game I saw`,
+                onclick: () => setSeenGame(start),
+              },
+              "Last one I saw",
+            ),
+      ),
+    ),
+  );
+};
+
+const gameAccounts = () => {
+  const accounts = new Map(
+    prefs.blockedHandles.map((handle) => [handle, { actor: handle, everything: true }]),
+  );
+  Object.entries(scan.accounts).forEach(([did, { handle, kind }]) => {
+    if (kind && !accounts.has(handle)) {
+      accounts.set(handle, { actor: did, everything: kind === "creator" });
+    }
+  });
+  return [...accounts.values()];
+};
+
+const loadGame = async (start, { discard = true } = {}) => {
+  gameRequest += 1;
+  const mine = gameRequest;
+  const session = state;
+  const container = $("game-feed");
+  const isActive = () => mine === gameRequest && session === state;
+  const accounts = gameAccounts();
+  state.gameStart = start;
+  if (discard) {
+    $("game-note").textContent = "";
+    showMessage(container, "Gathering posts…");
+  }
+  try {
+    const { items, complete } = await fetchGamePosts({
+      client,
+      accounts,
+      ...gameWindow(prefs.games, start),
+      isActive,
+    });
+    if (!isActive() || (!discard && hasDraft("game-feed"))) {
+      return;
+    }
+    const shown = items.filter((item) => !state.deleted.has(item.post.uri));
+    shown.forEach((item) => ingest(item.post));
+    $("game-note").textContent = `Oldest first, from ${accounts.length} accounts that post about the Pacers.${
+      complete ? "" : " Some accounts post too much to reach back this far."
+    }`;
+    if (shown.length) {
+      container.replaceChildren(...shown.map(timelineSlot));
+      updateNotes();
+    } else {
+      showMessage(container, "No posts found for this game.");
+    }
+  } catch (error) {
+    if (!isActive()) {
+      return;
+    }
+    if (discard || !container.querySelector(".slot")) {
+      showMessage(container, error.message, () => loadGame(start));
+    } else {
+      toast(error.message);
+    }
+  }
+};
+
+// Loads the open game page once the schedule is known and the game has been seen.
+const syncGame = () => {
+  const start = Number(routeParam(currentRoute, "#/game/"));
+  if (!start || !client.session || start === state.gameStart) {
+    return;
+  }
+  const { on, games, caughtUpAt } = prefs;
+  gameRequest += 1; // drop whatever another game was loading
+  state.gameStart = null;
+  $("game-title").textContent = "Game";
+  $("game-note").textContent = "";
+  if (games === null) {
+    showMessage($("game-feed"), scheduleChecked ? "Couldn't load the game schedule." : "Loading…");
+  } else if (!games.includes(start) || start > Date.now()) {
+    showMessage($("game-feed"), "No game to show here.");
+  } else {
+    $("game-title").textContent = formatGame(start);
+    if (on && !hasSeenGame(start, caughtUpAt)) {
+      showMessage($("game-feed"), "You haven't marked this game as seen.");
+    } else {
+      loadGame(start);
+    }
+  }
+};
 
 /* Navigation */
 
@@ -947,7 +1128,8 @@ const route = () => {
   const hash = window.location.hash || "#/";
   const threadUri = routeParam(hash, "#/thread/");
   const profileActor = routeParam(hash, "#/profile/");
-  let view = hash === "#/notifications" ? "notifications" : "timeline";
+  const gameParam = routeParam(hash, "#/game/");
+  let view = { "#/notifications": "notifications", "#/games": "games" }[hash] || "timeline";
   let draftHref = null; // the page whose half-written reply this would replace
   if (threadUri) {
     view = "thread";
@@ -958,6 +1140,11 @@ const route = () => {
     view = "profile";
     if (state.profileActor && profileActor !== state.profileActor && hasDraft("profile-feed")) {
       draftHref = profileHref(state.profileActor);
+    }
+  } else if (gameParam) {
+    view = "game";
+    if (state.gameStart && Number(gameParam) !== state.gameStart && hasDraft("game-feed")) {
+      draftHref = gameHref(state.gameStart);
     }
   }
   if (draftHref && !window.confirm("Discard your unfinished reply?")) {
@@ -970,7 +1157,7 @@ const route = () => {
     menu.open = false;
   });
   pauseVideos(document);
-  ["timeline", "notifications", "thread", "profile"].forEach((name) => {
+  ["timeline", "notifications", "games", "game", "thread", "profile"].forEach((name) => {
     $(`view-${name}`).hidden = name !== view;
     const tab = $(`tab-${name}`);
     if (tab) {
@@ -987,7 +1174,13 @@ const route = () => {
   } else if (profileActor && profileActor !== state.profileActor) {
     window.scrollTo(0, 0);
     loadProfile(profileActor);
+  } else if (gameParam && Number(gameParam) !== state.gameStart) {
+    window.scrollTo(0, 0);
+    syncGame();
   } else {
+    if (view === "games") {
+      renderGames();
+    }
     window.scrollTo(0, scrollPositions.get(hash) || 0);
   }
 };
@@ -1003,6 +1196,7 @@ const goBack = () => {
 };
 $("thread-back").addEventListener("click", goBack);
 $("profile-back").addEventListener("click", goBack);
+$("game-back").addEventListener("click", goBack);
 
 // Bluesky itself has no shield, so nothing leads there without a warning.
 const guardBlueskyLink = (event) => {
@@ -1023,8 +1217,10 @@ document.addEventListener("auxclick", guardBlueskyLink);
 $("refresh").addEventListener("click", async (event) => {
   const onThread = currentRoute.startsWith("#/thread/") && state.threadUri;
   const onProfile = currentRoute.startsWith("#/profile/") && state.profileActor;
+  const onGame = currentRoute.startsWith("#/game/") && state.gameStart;
   const discard =
     hasDraft("timeline") ||
+    Boolean(onGame && hasDraft("game-feed")) ||
     Boolean(onThread && hasDraft("thread")) ||
     Boolean(onProfile && hasDraft("profile-feed"));
   if (discard && !window.confirm("Refresh and discard your unfinished reply?")) {
@@ -1040,6 +1236,9 @@ $("refresh").addEventListener("click", async (event) => {
   }
   if (onProfile) {
     tasks.push(loadProfile(state.profileActor, { discard }));
+  }
+  if (onGame) {
+    tasks.push(loadGame(state.gameStart, { discard }));
   }
   await Promise.all(tasks);
   button.disabled = false;
