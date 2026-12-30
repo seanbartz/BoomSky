@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/update-schedule.mjs", ".github/workflows/schedule.yml"]
+    paths: ["scripts/*.mjs", ".github/workflows/schedule.yml"]
 
 permissions:
   contents: write

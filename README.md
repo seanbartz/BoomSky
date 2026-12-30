@@ -22,7 +22,7 @@ Live at <https://seanbartz.github.io/BoomSky/>.
 - **Profiles and threads** open inside BoomSky. Links that leave for Bluesky warn you first.
 - **I'm caught up** shows everything posted up to now and keeps hiding newer spoilers.
   To pick an earlier time, use "Caught up through" in Settings.
-- **Games** lists recent games by date. Pick the last one you saw and everything posted until
+- **Games** lists recent games by date and, in the regular season, opponent. Pick the last one you saw and everything posted until
   30 minutes before the next tip-off shows, on the timeline and on profiles. "Read posts" gathers
   what Pacers accounts posted about a game, oldest first, for up to a day after tip-off.
 - Every player's first and last name is hidden on its own, so any post saying "Smith" or
@@ -44,5 +44,6 @@ npm test                      # unit tests, Node 22+, nothing to install
 Default hidden words and accounts are at the top of `js/shield.js`. GitHub Pages serves the
 `main` branch from the repo root, so pushing to `main` publishes the site.
 
-`schedule.json` holds tip-off times only. A daily GitHub Action
-(`.github/workflows/schedule.yml`) refreshes it from ESPN. Never add scores or opponents.
+`schedule.json` holds tip-off times and regular season opponents. A daily GitHub Action
+(`.github/workflows/schedule.yml`) refreshes it from ESPN. Never add scores, or opponents
+for playoff or NBA Cup knockout games.

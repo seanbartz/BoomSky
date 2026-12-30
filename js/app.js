@@ -28,6 +28,16 @@ const readGames = (games) => {
   return starts.length ? starts.sort((a, b) => a - b) : null;
 };
 
+// "vs. Jazz" by tip-off time. Only regular season games have one.
+const readOpponents = (opponents) =>
+  new Map(
+    Object.entries(opponents ?? {})
+      .filter(([, name]) => typeof name === "string")
+      .map(([start, name]) => [Date.parse(start), name]),
+  );
+
+let opponents = readOpponents(readPref("boomsky-opponents", null));
+
 const prefs = {
   on: true, // always on when the app opens, however it was left
   keywords: readPref("boomsky-keywords", null) ?? DEFAULT_KEYWORDS,
@@ -142,13 +152,18 @@ const formatTime = (ms) => {
 };
 
 const formatGame = (start) =>
-  new Date(start).toLocaleString([], {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  [
+    new Date(start).toLocaleString([], {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+    opponents.get(start),
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 const shieldText = () => {
   const { on, caughtUpAt, gameNights, games } = prefs;
@@ -235,11 +250,13 @@ const loadSchedule = async () => {
       cache: "no-cache",
       signal: AbortSignal.timeout(10_000),
     });
-    const { games } = response.ok ? await response.json() : {};
+    const { games, opponents: names } = response.ok ? await response.json() : {};
     const starts = readGames(games);
     if (starts) {
       prefs.games = starts;
+      opponents = readOpponents(names);
       writePref("boomsky-games", games);
+      writePref("boomsky-opponents", names ?? null);
     }
   } catch {
     // Fall back to the last known schedule below, or stay strict without one.
@@ -263,7 +280,7 @@ const setSeenGame = (start) => {
   if (
     prefs.on &&
     cutoff > (prefs.caughtUpAt ?? 0) &&
-    !window.confirm(`Seen the ${formatGame(start)} game? Spoilers posted before ${formatTime(cutoff)} will show right away.`)
+    !window.confirm(`Is ${formatGame(start)} the last game you saw? Spoilers posted before ${formatTime(cutoff)} will show right away.`)
   ) {
     return;
   }
