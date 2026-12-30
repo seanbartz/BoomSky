@@ -7,6 +7,10 @@ const DEFAULT_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#dbe2f8"/><path d="M40 42c8.8 0 16-7.2 16-16S48.8 10 40 10s-16 7.2-16 16 7.2 16 16 16zm0 8c-13.3 0-24 10.7-24 24h48c0-13.3-10.7-24-24-24z" fill="#8aa0d6"/></svg>',
 )}`;
 
+// 3584 becomes "3.6K", so big numbers fit on a phone.
+const compactNumber = new Intl.NumberFormat("en", { notation: "compact" });
+const formatCount = (count) => (count ? compactNumber.format(count) : "");
+
 const isType = (view, name) => Boolean(view?.$type?.includes(name));
 
 export const nameOf = (author) => author?.displayName || author?.handle || "Unknown";
@@ -157,7 +161,7 @@ export const createPostRenderer = (actions) => {
         return;
       }
       const { kind } = button.dataset;
-      button.querySelector(".count").textContent = stats[`${kind}Count`] || "";
+      button.querySelector(".count").textContent = formatCount(stats[`${kind}Count`]);
       if (kind !== "reply") {
         button.setAttribute("aria-pressed", String(Boolean(stats[kind])));
       }
