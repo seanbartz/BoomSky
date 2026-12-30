@@ -72,7 +72,9 @@
           <a id="tab-timeline" href="#/">Timeline</a>
           <a id="tab-notifications" href="#/notifications">Notifications <span id="unread" class="pill" hidden></span></a>
           <a id="tab-games" href="#/games">Games</a>
-          <button id="refresh" class="small" type="button">Refresh</button>
+          <button id="refresh" class="icon-button" type="button" aria-label="Refresh" title="Refresh">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.5M20 4v4.5h-4.5" /></svg>
+          </button>
         </nav>
 
         <section id="view-timeline" aria-label="Timeline">
@@ -94,7 +96,7 @@
         </section>
 
         <section id="view-game" aria-label="Game posts" hidden>
-          <div class="section-head"><button id="game-back" class="small" type="button">← Back</button><h1 id="game-title"></h1></div>
+          <div class="section-head"><button id="game-back" class="small" type="button">← Back</button><h1 id="game-title" class="game-name"></h1></div>
           <p id="game-note" class="muted games-help"></p>
           <div id="game-feed" class="list"></div>
         </section>

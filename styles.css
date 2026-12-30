@@ -97,6 +97,7 @@ button {
   border-radius: 12px;
   background: var(--card);
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -323,6 +324,11 @@ textarea {
   flex: 1 1 200px;
 }
 
+/* With two buttons, the text gets its own line so they stay side by side. */
+.shield-bar:has(#undo-caught-up) span {
+  flex-basis: 340px;
+}
+
 .tabs {
   display: flex;
   align-items: center;
@@ -379,8 +385,19 @@ textarea {
   gap: 8px 14px;
 }
 
-.game-row strong {
-  flex: 1 1 180px;
+.game-name {
+  display: grid;
+  flex: 1 1 150px;
+}
+
+h1.game-name span {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-weight: 400;
+}
+
+.game-name span {
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 #mark-read {
@@ -848,7 +865,7 @@ dialog::backdrop {
 
   .tabs a {
     gap: 4px;
-    padding: 0 6px;
+    padding: 0 5px;
     font-size: 0.92rem;
   }
 

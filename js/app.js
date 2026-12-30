@@ -151,19 +151,16 @@ const formatTime = (ms) => {
   });
 };
 
-const formatGame = (start) =>
-  [
-    new Date(start).toLocaleString([], {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }),
-    opponents.get(start),
-  ]
-    .filter(Boolean)
-    .join(" ");
+const formatDay = (start) =>
+  new Date(start).toLocaleString([], {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+const formatGame = (start) => [formatDay(start), opponents.get(start)].filter(Boolean).join(" ");
 
 const shieldText = () => {
   const { on, caughtUpAt, gameNights, games } = prefs;
@@ -1007,6 +1004,11 @@ $("more-profile").addEventListener("click", async (event) => {
 
 const gameHref = (start) => `#/game/${start}`;
 
+const gameName = (start) =>
+  opponents.has(start)
+    ? [el("strong", {}, opponents.get(start)), " ", el("span", {}, formatDay(start))]
+    : [el("strong", {}, formatDay(start))];
+
 const renderGames = () => {
   const container = $("games");
   const { on, games, caughtUpAt, seenGame } = prefs;
@@ -1024,7 +1026,7 @@ const renderGames = () => {
       el(
         "div",
         { class: "card game-row" },
-        el("strong", {}, formatGame(start)),
+        el("div", { class: "game-name" }, gameName(start)),
         !on || hasSeenGame(start, caughtUpAt) ? el("a", { href: gameHref(start) }, "Read posts") : null,
         start === seenGame
           ? el("span", { class: "pill" }, "Last one I saw")
@@ -1116,7 +1118,7 @@ const syncGame = () => {
   } else if (!games.includes(start) || start > Date.now()) {
     showMessage($("game-feed"), "No game to show here.");
   } else {
-    $("game-title").textContent = formatGame(start);
+    $("game-title").replaceChildren(...gameName(start));
     if (on && !hasSeenGame(start, caughtUpAt)) {
       showMessage($("game-feed"), "You haven't marked this game as seen.");
     } else {
