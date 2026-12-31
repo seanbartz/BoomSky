@@ -101,3 +101,14 @@ test("bsky.app links map to pages in the app", async () => {
   assert.equal(isBlueskyUrl("https://bsky.app/settings/app-passwords"), false);
   assert.equal(isBlueskyUrl("https://notbsky.app/"), false);
 });
+
+test("links to Bluesky keep the colons in account IDs", async () => {
+  const { postUrl, profileUrl } = await import("../js/richtext.js");
+  const author = { did: "did:plc:abc", handle: "a.com" };
+  assert.equal(profileUrl(author), "https://bsky.app/profile/did:plc:abc");
+  assert.equal(profileUrl({ handle: "a.com" }), "https://bsky.app/profile/a.com");
+  assert.equal(
+    postUrl({ author, uri: "at://did:plc:abc/app.bsky.feed.post/3k" }),
+    "https://bsky.app/profile/did:plc:abc/post/3k",
+  );
+});

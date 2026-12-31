@@ -1,10 +1,10 @@
 import { createClient } from "./api.js";
 import { createComposer } from "./composer.js";
 import { $, el, external, safeUrl, toast } from "./dom.js";
-import { avatar, createPostRenderer, nameOf, profileLink, profileUrl, richText, timestamp } from "./posts.js";
+import { avatar, createPostRenderer, nameOf, profileLink, richText, timestamp } from "./posts.js";
 import { emptyScan, isScanDue, scanFollows } from "./follows.js";
 import { fetchGamePosts, gameWindow } from "./games.js";
-import { detectFacets, isBlueskyUrl, profileHref, threadHref } from "./richtext.js";
+import { detectFacets, isBlueskyUrl, profileHref, profileUrl, threadHref } from "./richtext.js";
 import {
   DEFAULT_BLOCKED_HANDLES,
   DEFAULT_KEYWORDS,

@@ -3,6 +3,11 @@ const encoder = new TextEncoder();
 export const threadHref = (uri) => `#/thread/${encodeURIComponent(uri)}`;
 export const profileHref = (actor) => `#/profile/${encodeURIComponent(actor)}`;
 
+// The Bluesky app doesn't decode "did%3Aplc%3A...", so the colons must stay as they are.
+export const profileUrl = (author) =>
+  `https://bsky.app/profile/${encodeURIComponent(author?.did || author?.handle || "").replaceAll("%3A", ":")}`;
+export const postUrl = (post) => `${profileUrl(post.author)}/post/${post.uri.split("/").pop()}`;
+
 // Where a bsky.app link opens inside BoomSky, or null if it has no page here.
 export const internalHref = (value) => {
   try {

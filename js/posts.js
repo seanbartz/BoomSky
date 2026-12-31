@@ -1,7 +1,7 @@
 import { el, external, linkProps, safeUrl, toast } from "./dom.js";
 import { createComposer } from "./composer.js";
 import { openLightbox, videoPlayer } from "./media.js";
-import { profileHref, segmentText, threadHref, timeAgo } from "./richtext.js";
+import { postUrl, profileHref, segmentText, threadHref, timeAgo } from "./richtext.js";
 
 const DEFAULT_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#dbe2f8"/><path d="M40 42c8.8 0 16-7.2 16-16S48.8 10 40 10s-16 7.2-16 16 7.2 16 16 16zm0 8c-13.3 0-24 10.7-24 24h48c0-13.3-10.7-24-24-24z" fill="#8aa0d6"/></svg>',
@@ -14,10 +14,7 @@ const formatCount = (count) => (count ? compactNumber.format(count) : "");
 const isType = (view, name) => Boolean(view?.$type?.includes(name));
 
 export const nameOf = (author) => author?.displayName || author?.handle || "Unknown";
-export const profileUrl = (author) =>
-  `https://bsky.app/profile/${encodeURIComponent(author?.did || author?.handle || "")}`;
 export const profileLink = (author) => profileHref(author?.did || author?.handle || "");
-const postUrl = (post) => `${profileUrl(post.author)}/post/${post.uri.split("/").pop()}`;
 
 export const avatar = (author, size = "") =>
   el("img", {
